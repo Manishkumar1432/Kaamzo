@@ -16,7 +16,7 @@ Kaamzo is a role-based home-service booking app: customers request work, admins 
 3. Configure `SMTP_URL`, `MAIL_FROM`, and `APP_RESET_URL` to enable password reset emails. The reset deep link opens the mobile password reset form.
 4. Install from the repository root with `npm install`.
 5. In one terminal run `npm run dev:api`.
-6. In another terminal, copy `frontend/.env.example` to `frontend/.env` and set `EXPO_PUBLIC_API_URL` to the API's reachable LAN address (not `localhost` when testing on a physical phone; Android emulator users can use `10.0.2.2`). Run `npm run dev:mobile`.
+6. The mobile app defaults to the deployed API at `https://kaamzo-9p7v.onrender.com/api`. To override it, copy `frontend/.env.example` to `frontend/.env` and set `EXPO_PUBLIC_API_URL`. For local-device testing, use your computer's reachable LAN address (not `localhost`). Run `npm run dev:mobile`.
 7. Create the first admin via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in the backend environment, then `npm run seed:admin -w backend`. Public registration permits customer/provider roles only.
 
 The API listens on port 4000 by default. `GET /api/health` is a database-aware health check. The first call to `GET /api/categories` creates the standard service categories if the collection is empty.
