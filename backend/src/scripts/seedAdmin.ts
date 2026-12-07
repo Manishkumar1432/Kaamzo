@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../config/env";
 import { connectDatabase } from "../config/database";
 import { User } from "../models";
 
