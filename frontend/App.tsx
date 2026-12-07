@@ -1,9 +1,9 @@
 import React from "react";
-import { Text } from "react-native";
 import { ActivityIndicator, MD3LightTheme, PaperProvider } from "react-native-paper";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth, UserRole } from "./src/context/AuthContext";
 import { AuthScreen } from "./src/screens/AuthScreen";
@@ -29,35 +29,50 @@ const theme = {
   ...MD3LightTheme,
   colors: { ...MD3LightTheme.colors, primary: "#3158D4", secondary: "#20A67A", background: "#F7F8FC", surface: "#FFFFFF" },
 };
+const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Home: "home-outline",
+  Requests: "receipt-outline",
+  NewRequest: "add-circle-outline",
+  Messages: "chatbubble-ellipses-outline",
+  Notifications: "notifications-outline",
+  Profile: "person-circle-outline",
+  Jobs: "briefcase-outline",
+  Overview: "speedometer-outline",
+  Providers: "people-outline",
+  Tools: "settings-outline",
+  AdminPayments: "card-outline",
+  AdminCategories: "pricetags-outline",
+  AdminCustomers: "people-outline",
+};
 
 function RoleTabs({ role }: { role: UserRole }) {
   const tabs = role === "customer"
     ? [
-      { name: "Home", component: CustomerHomeScreen, title: "Home", icon: "⌂" },
-      { name: "Requests", component: BookingsScreen, title: "My requests", icon: "▣" },
-      { name: "NewRequest", component: RequestScreen, title: "Request", icon: "+" },
-      { name: "Messages", component: MessagesScreen, title: "Admin chat", icon: "✉" },
-      { name: "Notifications", component: NotificationsScreen, title: "Alerts", icon: "◉" },
-      { name: "Profile", component: ProfileScreen, title: "Profile", icon: "◉" },
+      { name: "Home", component: CustomerHomeScreen, title: "Home" },
+      { name: "Requests", component: BookingsScreen, title: "My requests" },
+      { name: "NewRequest", component: RequestScreen, title: "Request" },
+      { name: "Messages", component: MessagesScreen, title: "Admin chat" },
+      { name: "Notifications", component: NotificationsScreen, title: "Alerts" },
+      { name: "Profile", component: ProfileScreen, title: "Profile" },
     ]
     : role === "provider"
       ? [
-        { name: "Jobs", component: ProviderJobsScreen, title: "My jobs", icon: "▣" },
-        { name: "Messages", component: MessagesScreen, title: "Admin chat", icon: "✉" },
-        { name: "Notifications", component: NotificationsScreen, title: "Alerts", icon: "◉" },
-        { name: "Profile", component: ProfileScreen, title: "Profile", icon: "◉" },
+        { name: "Jobs", component: ProviderJobsScreen, title: "My jobs" },
+        { name: "Messages", component: MessagesScreen, title: "Admin chat" },
+        { name: "Notifications", component: NotificationsScreen, title: "Alerts" },
+        { name: "Profile", component: ProfileScreen, title: "Profile" },
       ]
       : [
-        { name: "Overview", component: AdminOverviewScreen, title: "Overview", icon: "⌂" },
-        { name: "Requests", component: BookingsScreen, title: "Bookings", icon: "▣" },
-        { name: "Providers", component: ProvidersScreen, title: "Providers", icon: "♙" },
-        { name: "Tools", component: AdminToolsScreen, title: "Tools", icon: "⋯" },
-        { name: "Profile", component: ProfileScreen, title: "Profile", icon: "◉" },
-        { name: "Messages", component: MessagesScreen, title: "Messages", icon: "✉", hidden: true },
-        { name: "Notifications", component: NotificationsScreen, title: "Alerts", icon: "◉", hidden: true },
-        { name: "AdminPayments", component: PaymentsScreen, title: "Payments", icon: "₹", hidden: true },
-        { name: "AdminCategories", component: AdminCategoriesScreen, title: "Categories", icon: "▦", hidden: true },
-        { name: "AdminCustomers", component: AdminCustomersScreen, title: "Customers", icon: "♙", hidden: true },
+        { name: "Overview", component: AdminOverviewScreen, title: "Overview" },
+        { name: "Requests", component: BookingsScreen, title: "Bookings" },
+        { name: "Providers", component: ProvidersScreen, title: "Providers" },
+        { name: "Tools", component: AdminToolsScreen, title: "Tools" },
+        { name: "Profile", component: ProfileScreen, title: "Profile" },
+        { name: "Messages", component: MessagesScreen, title: "Messages", hidden: true },
+        { name: "Notifications", component: NotificationsScreen, title: "Alerts", hidden: true },
+        { name: "AdminPayments", component: PaymentsScreen, title: "Payments", hidden: true },
+        { name: "AdminCategories", component: AdminCategoriesScreen, title: "Categories", hidden: true },
+        { name: "AdminCustomers", component: AdminCustomersScreen, title: "Customers", hidden: true },
       ];
   return (
     <Tabs.Navigator screenOptions={{
@@ -65,12 +80,27 @@ function RoleTabs({ role }: { role: UserRole }) {
       tabBarActiveTintColor: "#3158D4",
       tabBarInactiveTintColor: "#8792A2",
       tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
-      tabBarStyle: { height: 66, paddingTop: 5, paddingBottom: 6, borderTopColor: "#EEF0F5" },
+      tabBarStyle: {
+        height: 68,
+        marginTop: 72,
+        marginBottom: 43,
+        marginHorizontal: 10,
+        paddingTop: 8,
+        paddingBottom: 6,
+        borderTopWidth: 0,
+        borderRadius: 18,
+        backgroundColor: "#FFFFFF",
+        elevation: 8,
+        shadowColor: "#172B4D",
+        shadowOpacity: 0.08,
+        shadowOffset: { width: 0, height: 4 },
+        shadowRadius: 10,
+      },
     }}>
       {tabs.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} component={tab.component} options={{
         title: tab.title,
         ...(tab.hidden ? { tabBarButton: () => null } : {}),
-        tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{tab.icon}</Text>,
+        tabBarIcon: ({ color }) => <Ionicons name={tabIcons[tab.name]} size={24} color={color} />,
       }} />)}
     </Tabs.Navigator>
   );

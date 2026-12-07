@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Button, Card, Chip, Dialog, Divider, Portal, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import { useNavigation, NavigationProp } from "@react-navigation/native";
+import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useAuth } from "../context/AuthContext";
 import api, { errorMessage } from "../services/api";
 import { EmptyState, LoadingState, Page, styles as shared } from "../components/Screen";
@@ -189,7 +190,7 @@ function BookingCard({ booking, admin, allowCancel, onChanged }: { booking: Book
 
 export function CustomerHomeScreen() {
   const { user } = useAuth();
-  const navigation = useNavigation<NavigationProp<{ NewRequest: undefined }>>();
+  const navigation = useNavigation<BottomTabNavigationProp<{ NewRequest: undefined }>>();
   const categories = useRequest<Category[]>("/categories");
   const bookings = useRequest<Booking[]>("/bookings");
   const [search, setSearch] = useState("");
@@ -204,7 +205,7 @@ export function CustomerHomeScreen() {
         <Card.Content style={{ gap: 8 }}>
           <Text variant="titleLarge" style={{ color: "white", fontWeight: "700" }}>Need a hand at home?</Text>
           <Text style={{ color: "#E5EBFF" }}>Tell us what you need. Our team coordinates the right provider for you.</Text>
-          <Button mode="contained" buttonColor="white" textColor="#3158D4" onPress={() => navigation.navigate("NewRequest")}>Request a service</Button>
+          <Button mode="contained" buttonColor="white" textColor="#3158D4" onPress={() => navigation.jumpTo("NewRequest")}>Request a service</Button>
         </Card.Content>
       </Card>
       <Text variant="titleMedium" style={[shared.heading, shared.section]}>Explore services</Text>
