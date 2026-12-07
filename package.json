@@ -1,0 +1,18 @@
+{
+  "name": "kaamzo-home-services",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w backend",
+    "build:api": "npm run build -w backend",
+    "start:api": "npm run start -w backend",
+    "dev:mobile": "npm run start -w frontend",
+    "typecheck:mobile": "npm run typecheck -w frontend"
+  },
+  "overrides": {
+    "minimatch": "^11.0.10"
+  }
+}

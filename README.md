@@ -1,0 +1,39 @@
+# Kaamzo home services
+
+Kaamzo is a role-based home-service booking app: customers request work, admins coordinate and assign verified providers, and providers see only the job details needed to complete assigned work. Customer/provider contact details are not exposed across roles.
+
+## Requirements
+
+- Node.js 20+
+- npm 10+
+- MongoDB (local or Atlas)
+- Expo Go for local device testing, or an Android development build
+
+## Configure and run
+
+1. Copy `backend/.env.example` to `backend/.env`. Set `MONGO_URI` and a long random `JWT_SECRET`. Do not commit `.env`. Rotate any database credentials that have been shared in chat, logs, or source control.
+2. For photo storage, configure Cloudinary and a **signed** upload preset restricted to image formats and a 5 MB maximum, then set the four Cloudinary variables. Without them, the API reports image uploads unavailable rather than silently accepting a broken upload.
+3. Configure `SMTP_URL`, `MAIL_FROM`, and `APP_RESET_URL` to enable password reset emails. The reset deep link opens the mobile password reset form.
+4. Install from the repository root with `npm install`.
+5. In one terminal run `npm run dev:api`.
+6. In another terminal, copy `frontend/.env.example` to `frontend/.env` and set `EXPO_PUBLIC_API_URL` to the API's reachable LAN address (not `localhost` when testing on a physical phone; Android emulator users can use `10.0.2.2`). Run `npm run dev:mobile`.
+7. Create the first admin via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in the backend environment, then `npm run seed:admin -w backend`. Public registration permits customer/provider roles only.
+
+The API listens on port 4000 by default. `GET /api/health` is a database-aware health check. The first call to `GET /api/categories` creates the standard service categories if the collection is empty.
+
+## Android build
+
+Install EAS CLI (`npm install --global eas-cli`), run `eas login`, then from `frontend` run `eas build:configure` and `eas build --platform android --profile preview`. For local device testing, `npx expo run:android` requires Android Studio and an Android SDK.
+
+## Current API surface
+
+- `/api/auth`: register, login, forgot-password request, profile, logout
+- `/api/categories`: list active service categories
+- `/api/bookings`: customer create/list/detail/cancel; provider assigned jobs and status updates
+- `/api/admin`: overview, customer/provider lists, provider verification, request filters, assignment, status, contact-sharing authorization
+- `/api/messages`: role-scoped admin-customer/admin-provider conversations
+- `/api/notifications`: authenticated user's notifications
+- `/api/payments`: customer's payment records; admin quote/reconciliation routes are under `/api/admin`
+- `/api/uploads/signature`: short-lived Cloudinary upload signature
+
+Payments are represented by a payment record model and admin listing/status APIs; a payment gateway is not wired up yet. Password reset requests use a short-lived hashed token and email delivery. Set a restrictive CORS origin and deploy behind HTTPS before production. Payments are modeled and can be managed by admins but no payment gateway is connected; integrate a provider and verify payment webhooks before accepting live payments.

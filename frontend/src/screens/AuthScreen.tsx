@@ -1,0 +1,203 @@
+import React, { useEffect, useState } from "react";
+import { KeyboardAvoidingView, Linking, Platform, StyleSheet, View } from "react-native";
+import { Controller, useForm } from "react-hook-form";
+import { Button, Card, SegmentedButtons, Text, TextInput } from "react-native-paper";
+import { useAuth } from "../context/AuthContext";
+import api, { errorMessage } from "../services/api";
+import { Page } from "../components/Screen";
+
+type AuthValues = {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  address: string;
+  city: string;
+  pincode: string;
+  categoryIds: string[];
+  token: string;
+  experienceYears: string;
+  skills: string;
+};
+
+const emptyValues: AuthValues = { name: "", email: "", phone: "", password: "", address: "", city: "", pincode: "", categoryIds: [], token: "", experienceYears: "", skills: "" };
+
+export function AuthScreen() {
+  const { signIn, signUp } = useAuth();
+  const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
+  const [role, setRole] = useState<"customer" | "provider">("customer");
+  const [categories, setCategories] = useState<Array<{ _id: string; name: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const { control, handleSubmit, reset, getValues } = useForm<AuthValues>({ defaultValues: emptyValues });
+
+  useEffect(() => {
+    api.get("/categories").then((response) => setCategories(response.data)).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    const acceptResetLink = (url: string | null | undefined) => {
+      if (!url || !url.startsWith("kaamzo://reset-password")) return;
+      const token = new URL(url).searchParams.get("token");
+      if (token) {
+        setMode("reset");
+        reset({ ...emptyValues, token });
+        setError("");
+      }
+    };
+    void Linking.getInitialURL().then(acceptResetLink);
+    const subscription = Linking.addEventListener("url", ({ url }) => acceptResetLink(url));
+    return () => subscription.remove();
+  }, [reset]);
+
+  async function submit(values: AuthValues) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      if (mode === "reset") {
+        const response = await api.post("/auth/reset-password", { token: values.token, password: values.password });
+        setMode("login");
+        reset(emptyValues);
+        setNotice(response.data.message);
+      } else if (mode === "login") {
+        await signIn(values.email.trim(), values.password);
+      } else {
+        await signUp({
+          name: values.name.trim(),
+          email: values.email.trim(),
+          phone: values.phone.trim(),
+          password: values.password,
+          role,
+          ...(role === "provider" ? {
+            address: values.address.trim(),
+            pincode: values.pincode.trim(),
+            categoryIds: values.categoryIds,
+            skills: values.skills.split(",").map((skill) => skill.trim()).filter(Boolean),
+            experienceYears: Number(values.experienceYears || 0),
+          } : { address: values.address.trim(), city: values.city.trim(), pincode: values.pincode.trim() }),
+        });
+      }
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function forgotPassword() {
+    const email = getValues("email").trim();
+    if (!email) {
+      setError("Enter your email above first.");
+      return;
+    }
+    try {
+      const response = await api.post("/auth/forgot-password", { email });
+      setNotice(response.data.message);
+      setError("");
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    }
+  }
+
+  const field = (name: keyof AuthValues, label: string, rules: object = {}, secureTextEntry = false) => (
+    <Controller
+      key={name}
+      control={control}
+      name={name}
+      rules={rules}
+      render={({ field: input, fieldState }) => (
+        <TextInput
+          label={label}
+          mode="outlined"
+          value={typeof input.value === "string" ? input.value : ""}
+          onChangeText={input.onChange}
+          onBlur={input.onBlur}
+          secureTextEntry={secureTextEntry}
+          autoCapitalize={name === "email" ? "none" : "sentences"}
+          keyboardType={name === "email" ? "email-address" : name === "phone" || name === "pincode" ? "phone-pad" : "default"}
+          error={Boolean(fieldState.error)}
+          style={styles.input}
+        />
+      )}
+    />
+  );
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <Page>
+        <View style={styles.brand}>
+          <Text variant="headlineMedium" style={styles.logo}>kaamzo</Text>
+          <Text variant="bodyLarge" style={styles.subtitle}>Trusted help for every corner of home.</Text>
+        </View>
+        <Card style={styles.card}>
+          <Card.Content style={{ gap: 14 }}>
+            {mode !== "reset" ? <SegmentedButtons
+              value={mode}
+              onValueChange={(value) => { setMode(value as "login" | "signup"); reset(emptyValues); setError(""); setNotice(""); }}
+              buttons={[{ value: "login", label: "Sign in" }, { value: "signup", label: "Create account" }]}
+            /> : null}
+            {mode === "reset" ? (
+              <>
+                <Text variant="titleMedium" style={styles.title}>Choose a new password</Text>
+                {field("token", "Reset token", { required: true })}
+              </>
+            ) : null}
+            {mode === "signup" ? (
+              <>
+                <Text variant="titleMedium" style={styles.title}>Join Kaamzo</Text>
+                <SegmentedButtons
+                  value={role}
+                  onValueChange={(value) => setRole(value as "customer" | "provider")}
+                  buttons={[{ value: "customer", label: "Customer" }, { value: "provider", label: "Service provider" }]}
+                />
+                {field("name", "Full name", { required: "Name is required", minLength: 2 })}
+                {field("phone", "Mobile number", { required: "Mobile number is required", minLength: 7 })}
+                {field("address", "Address", { required: "Address is required" })}
+                {role === "customer" ? field("city", "City", { required: "City is required" }) : null}
+                {field("pincode", "Pincode", { required: "Pincode is required", minLength: 3 })}
+                {role === "provider" ? (
+                  <View style={{ gap: 8 }}>
+                    {field("experienceYears", "Years of experience", { pattern: /^\d*$/ })}
+                    {field("skills", "Skills (comma separated)")}
+                    <Text variant="labelLarge">Your services (select all that apply)</Text>
+                    <View style={styles.categoryGrid}>
+                      {categories.map((category) => (
+                        <Controller key={category._id} control={control} name="categoryIds" render={({ field: selection }) => {
+                          const selected = selection.value.includes(category._id);
+                          return <Button mode={selected ? "contained-tonal" : "outlined"} compact onPress={() => selection.onChange(selected ? selection.value.filter((id) => id !== category._id) : [...selection.value, category._id])}>{category.name}</Button>;
+                        }} />
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            ) : mode === "login" ? <Text variant="titleMedium" style={styles.title}>Welcome back</Text> : null}
+            {mode !== "reset" ? field("email", "Email address", { required: "Email is required", pattern: { value: /^\S+@\S+\.\S+$/, message: "Enter a valid email" } }) : null}
+            {field("password", "Password (10+ characters)", { required: "Password is required", minLength: 10 }, true)}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            <Button mode="contained" loading={busy} disabled={busy} onPress={() => { void handleSubmit(submit)(); }} contentStyle={{ height: 48 }}>
+              {mode === "login" ? "Sign in" : mode === "reset" ? "Update password" : "Create account"}
+            </Button>
+            {mode === "login" ? <Button onPress={forgotPassword}>Forgot password?</Button> : null}
+            <Text variant="bodySmall" style={styles.footnote}>Admin accounts are created securely by your service administrator.</Text>
+          </Card.Content>
+        </Card>
+      </Page>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  brand: { paddingVertical: 28, gap: 6 },
+  logo: { color: "#3158D4", fontWeight: "900", letterSpacing: -1 },
+  subtitle: { color: "#667085" },
+  card: { borderRadius: 22, backgroundColor: "white" },
+  title: { color: "#172B4D", fontWeight: "700" },
+  input: { backgroundColor: "white" },
+  error: { color: "#C43342" },
+  notice: { color: "#16754C" },
+  footnote: { textAlign: "center", color: "#667085" },
+  categoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+});
