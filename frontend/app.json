@@ -20,6 +20,11 @@
         }
       ],
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "0ebdad50-c639-4e9e-be52-2e3978cdebd2"
+      }
+    }
   }
 }

@@ -18,6 +18,7 @@ import {
   NotificationsScreen,
   PaymentsScreen,
   ProfileScreen,
+  ProviderHomeScreen,
   ProviderJobsScreen,
   ProvidersScreen,
   RequestScreen,
@@ -57,6 +58,7 @@ function RoleTabs({ role }: { role: UserRole }) {
     ]
     : role === "provider"
       ? [
+        { name: "Home", component: ProviderHomeScreen, title: "Home" },
         { name: "Jobs", component: ProviderJobsScreen, title: "My jobs" },
         { name: "Messages", component: MessagesScreen, title: "Admin chat" },
         { name: "Notifications", component: NotificationsScreen, title: "Alerts" },
@@ -81,12 +83,12 @@ function RoleTabs({ role }: { role: UserRole }) {
       tabBarInactiveTintColor: "#8792A2",
       tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
       tabBarStyle: {
-        height: 68,
-        marginTop: 72,
-        marginBottom: 43,
+        height: 64,
+        marginTop: 12,
+        marginBottom: 49,
         marginHorizontal: 10,
-        paddingTop: 8,
-        paddingBottom: 6,
+        paddingTop: 6,
+        paddingBottom: 3,
         borderTopWidth: 0,
         borderRadius: 18,
         backgroundColor: "#FFFFFF",

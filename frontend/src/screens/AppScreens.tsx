@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Image, RefreshControl, StyleSheet, View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
-import * as ImagePicker from "expo-image-picker";
-import { Button, Card, Chip, Dialog, Divider, Portal, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
-import { useFocusEffect } from "@react-navigation/native";
-import { useNavigation, NavigationProp } from "@react-navigation/native";
+import { Avatar, Button, Card, Chip, Dialog, Divider, Portal, ProgressBar, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
+import { Ionicons } from "@expo/vector-icons";
+import { NavigationProp, RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useAuth } from "../context/AuthContext";
 import api, { errorMessage } from "../services/api";
@@ -190,7 +189,7 @@ function BookingCard({ booking, admin, allowCancel, onChanged }: { booking: Book
 
 export function CustomerHomeScreen() {
   const { user } = useAuth();
-  const navigation = useNavigation<BottomTabNavigationProp<{ NewRequest: undefined }>>();
+  const navigation = useNavigation<BottomTabNavigationProp<{ NewRequest: { categoryId?: string } | undefined }>>();
   const categories = useRequest<Category[]>("/categories");
   const bookings = useRequest<Booking[]>("/bookings");
   const [search, setSearch] = useState("");
@@ -214,7 +213,11 @@ export function CustomerHomeScreen() {
       {categories.loading ? <LoadingState /> : (
         <View style={styles.categoryGrid}>
           {filteredCategories.map((category, index) => (
-            <Card key={category._id} style={styles.categoryCard}>
+            <Card
+              key={category._id}
+              style={styles.categoryCard}
+              onPress={() => navigation.jumpTo("NewRequest", { categoryId: category._id })}
+            >
               <Card.Content style={{ gap: 4 }}>
                 <Text style={styles.categoryIcon}>{["🔧", "⚡", "🪚", "🎨", "❄️", "🧹", "🛠️", "🚗", "🏠"][index % 9]}</Text>
                 <Text variant="labelLarge" style={{ color: "#243657" }}>{category.name}</Text>
@@ -231,60 +234,138 @@ export function CustomerHomeScreen() {
   );
 }
 
+export function ProviderHomeScreen() {
+  const { user } = useAuth();
+  const navigation = useNavigation<NavigationProp<Record<string, object | undefined>>>();
+  const jobs = useRequest<{ verificationStatus: string; availability: string; jobs: Booking[] }>("/bookings/provider/jobs");
+  const jobList = jobs.data?.jobs || [];
+  const activeJobs = jobList.filter((job) => ["Accepted", "In Progress"].includes(job.status));
+  const newAssignments = jobList.filter((job) => job.status === "Provider Assigned");
+  const completedJobs = jobList.filter((job) => job.status === "Completed");
+  const upcomingJobs = jobList
+    .filter((job) => !["Completed", "Cancelled"].includes(job.status))
+    .sort((a, b) => new Date(a.preferredDate).getTime() - new Date(b.preferredDate).getTime())
+    .slice(0, 2);
+  const verified = jobs.data?.verificationStatus === "verified";
+  const available = jobs.data?.availability === "available";
+
+  return (
+    <Page>
+      <TopHeader
+        eyebrow="Provider workspace"
+        title={`Welcome, ${user?.name.split(" ")[0] || "there"}`}
+        detail="Your jobs and service activity, all in one place."
+      />
+      <Card style={styles.providerHero}>
+        <Card.Content style={{ gap: 12 }}>
+          <View style={styles.between}>
+            <View style={{ flex: 1 }}>
+              <Text variant="titleLarge" style={styles.providerHeroTitle}>Your work, made simpler</Text>
+              <Text style={styles.providerHeroText}>New assignments are coordinated by the Kaamzo admin team.</Text>
+            </View>
+            <Ionicons name="briefcase-outline" size={40} color="#FFFFFF" />
+          </View>
+          <View style={styles.inline}>
+            <Chip compact style={verified ? styles.verifiedChip : styles.pendingChip}>
+              {verified ? "Verified provider" : "Verification pending"}
+            </Chip>
+            {verified ? <Chip compact style={available ? styles.providerAvailableChip : styles.providerUnavailableChip}>
+              {available ? "Available" : "Unavailable"}
+            </Chip> : null}
+          </View>
+          {!verified ? <Text style={styles.providerHeroText}>The admin team will review your profile before assigning jobs.</Text> : null}
+        </Card.Content>
+      </Card>
+
+      <View style={styles.between}>
+        <Text variant="titleMedium" style={shared.heading}>Job overview</Text>
+        <Button compact icon="refresh" loading={jobs.refreshing} onPress={() => void jobs.reload(true)}>Refresh</Button>
+      </View>
+      <ErrorBanner message={jobs.error} retry={() => void jobs.reload(true)} />
+      {jobs.loading ? <LoadingState /> : (
+        <View style={styles.metrics}>
+          <Card style={styles.metric}><Card.Content>
+            <Text variant="headlineSmall" style={styles.metricValue}>{newAssignments.length}</Text>
+            <Text style={styles.mutedSmall}>New assignments</Text>
+          </Card.Content></Card>
+          <Card style={styles.metric}><Card.Content>
+            <Text variant="headlineSmall" style={styles.metricValue}>{activeJobs.length}</Text>
+            <Text style={styles.mutedSmall}>Active jobs</Text>
+          </Card.Content></Card>
+          <Card style={styles.metric}><Card.Content>
+            <Text variant="headlineSmall" style={styles.metricValue}>{completedJobs.length}</Text>
+            <Text style={styles.mutedSmall}>Completed</Text>
+          </Card.Content></Card>
+        </View>
+      )}
+
+      <View style={styles.between}>
+        <Text variant="titleMedium" style={shared.heading}>Upcoming jobs</Text>
+        <Button compact onPress={() => navigation.navigate("Jobs")}>All jobs</Button>
+      </View>
+      {jobs.loading ? null : upcomingJobs.length ? upcomingJobs.map((job) => (
+        <Card key={job.id} style={styles.bookingCard}>
+          <Card.Content style={{ gap: 7 }}>
+            <View style={styles.between}>
+              <Text variant="titleMedium" style={{ fontWeight: "700" }}>{job.category?.name || "Home service"}</Text>
+              <Chip compact style={styles.statusChip}>{job.status}</Chip>
+            </View>
+            <Text style={styles.eyebrow}>{job.bookingId}</Text>
+            <Text numberOfLines={2} style={styles.body}>{job.description}</Text>
+            <Text style={styles.mutedSmall}>{job.city} · {job.pincode} · {new Date(job.preferredDate).toLocaleDateString()} · {job.preferredTime}</Text>
+          </Card.Content>
+        </Card>
+      )) : !jobs.loading && verified ? (
+        <EmptyState title="No jobs assigned yet" body="The admin team will notify you when a suitable job is assigned." />
+      ) : null}
+
+      <View style={styles.profileQuickGrid}>
+        <Card style={styles.profileQuickCard} onPress={() => navigation.navigate("Messages")}>
+          <Card.Content style={styles.profileQuickContent}>
+            <Ionicons name="chatbubble-ellipses-outline" size={22} color="#3158D4" />
+            <Text variant="labelLarge" style={{ color: "#243657", flex: 1 }}>Talk to admin</Text>
+            <Ionicons name="chevron-forward" size={18} color="#98A2B3" />
+          </Card.Content>
+        </Card>
+        <Card style={styles.profileQuickCard} onPress={() => navigation.navigate("Profile")}>
+          <Card.Content style={styles.profileQuickContent}>
+            <Ionicons name="person-circle-outline" size={22} color="#3158D4" />
+            <Text variant="labelLarge" style={{ color: "#243657", flex: 1 }}>Update profile</Text>
+            <Ionicons name="chevron-forward" size={18} color="#98A2B3" />
+          </Card.Content>
+        </Card>
+      </View>
+    </Page>
+  );
+}
+
 type RequestForm = { categoryId: string; description: string; address: string; city: string; pincode: string; preferredDate: string; preferredTime: string };
+type CustomerTabs = { NewRequest: { categoryId?: string } | undefined };
+
 export function RequestScreen() {
+  const navigation = useNavigation<BottomTabNavigationProp<CustomerTabs>>();
+  const route = useRoute<RouteProp<CustomerTabs, "NewRequest">>();
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedImage, setSelectedImage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const { control, handleSubmit, reset } = useForm<RequestForm>({
+  const { control, handleSubmit, reset, setValue } = useForm<RequestForm>({
     defaultValues: { categoryId: "", description: "", address: "", city: "", pincode: "",     preferredDate: new Date().toISOString().slice(0, 10), preferredTime: "Morning" },
   });
   useEffect(() => { api.get("/categories").then((response) => setCategories(response.data)).catch((reason) => setError(errorMessage(reason))); }, []);
-
-  async function pickImage() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError("Allow photo library access to attach a service photo.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.75 });
-    const asset = result.canceled ? null : result.assets[0];
-    if (!asset?.base64) return;
-    if ((asset.fileSize || 0) > 5_000_000) {
-      setError("Choose an image smaller than 5 MB.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const signatureResponse = await api.post("/uploads/signature");
-      const signature = signatureResponse.data as { cloudName: string; apiKey: string; timestamp: number; folder: string; uploadPreset: string; signature: string };
-      const body = new FormData();
-      body.append("file", `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`);
-      body.append("api_key", signature.apiKey);
-      body.append("timestamp", String(signature.timestamp));
-      body.append("folder", signature.folder);
-      body.append("upload_preset", signature.uploadPreset);
-      body.append("signature", signature.signature);
-      const uploaded = await fetch(`https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload`, { method: "POST", body });
-      if (!uploaded.ok) throw new Error("Image upload failed. Try another image.");
-      const resultJson = await uploaded.json() as { secure_url: string };
-      setSelectedImage(resultJson.secure_url);
-    } catch (reason) { setError(errorMessage(reason)); }
-    finally { setBusy(false); }
-  }
+  useFocusEffect(useCallback(() => {
+    if (route.params?.categoryId) setValue("categoryId", route.params.categoryId);
+  }, [route.params?.categoryId, setValue]));
 
   async function submit(values: RequestForm) {
     setBusy(true);
     setError("");
     setSuccess("");
     try {
-      const response = await api.post("/bookings", { ...values, preferredDate: `${values.preferredDate}T12:00:00`, imageUrl: selectedImage });
+      const response = await api.post("/bookings", { ...values, preferredDate: `${values.preferredDate}T12:00:00` });
       setSuccess(`Request ${response.data.bookingId} has been sent to our team.`);
       reset({ categoryId: "", description: "", address: "", city: "", pincode: "", preferredDate: new Date().toISOString().slice(0, 10), preferredTime: "Morning" });
-      setSelectedImage("");
+      navigation.setParams({ categoryId: undefined });
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
@@ -316,8 +397,6 @@ export function RequestScreen() {
             { value: "Morning", label: "Morning" }, { value: "Afternoon", label: "Afternoon" }, { value: "Evening", label: "Evening" },
           ]} /></View>
         )} />
-        <Button mode="outlined" icon="image" onPress={pickImage} loading={busy && !success}> {selectedImage ? "Replace attached photo" : "Add an optional photo"} </Button>
-        {selectedImage ? <Text style={styles.mutedSmall}>Photo attached</Text> : null}
         {error ? <Text style={{ color: "#B42332" }}>{error}</Text> : null}
         {success ? <Text style={{ color: "#16754C" }}>{success}</Text> : null}
         <Button mode="contained" loading={busy} disabled={busy} onPress={() => { void handleSubmit(submit)(); }} contentStyle={{ height: 48 }}>Send request</Button>
@@ -720,48 +799,171 @@ export function MessagesScreen() {
 }
 
 export function ProfileScreen() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, refreshUser } = useAuth();
+  const navigation = useNavigation<NavigationProp<Record<string, object | undefined>>>();
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const loadProfile = useCallback(async () => {
+    setLoadingProfile(true);
+    try {
+      const response = await api.get("/auth/me");
+      setProfile(response.data.profile);
+      setError("");
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setLoadingProfile(false);
+    }
+  }, []);
   useFocusEffect(useCallback(() => {
-    api.get("/auth/me").then((response) => setProfile(response.data.profile)).catch((reason) => setError(errorMessage(reason)));
-  }, []));
+    void loadProfile();
+  }, [loadProfile]));
   async function updateProfile(values: Record<string, unknown>) {
     setBusy(true);
     setError("");
+    setSaved("");
     try {
       await api.patch("/auth/profile", values);
       const response = await api.get("/auth/me");
       setProfile(response.data.profile);
-      Alert.alert("Profile saved", "Your profile details have been updated.");
+      await refreshUser();
+      setSaved("Your profile has been updated.");
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
+  const roleLabel = user?.role === "provider" ? "Service provider" : user?.role === "admin" ? "Administrator" : "Customer";
+  const initials = (user?.name || "Kaamzo").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const profileAddress = typeof profile?.address === "string" ? profile.address : "";
   const profileCity = typeof profile?.city === "string" ? profile.city : "";
   const profilePincode = typeof profile?.pincode === "string" ? profile.pincode : "";
   const profileSkills = Array.isArray(profile?.skills) ? (profile.skills as string[]).join(", ") : "";
   const profileExperience = typeof profile?.experienceYears === "number" ? String(profile.experienceYears) : "0";
   const isAvailable = profile?.availability !== "unavailable";
+  const provider = user?.role === "provider";
+  const customer = user?.role === "customer";
+  const completionItems = [
+    Boolean(user?.name),
+    Boolean(user?.email),
+    Boolean(user?.phone),
+    user?.role === "admin" || Boolean(profileAddress),
+    user?.role === "admin" || Boolean(profilePincode),
+    !customer || Boolean(profileCity),
+    !provider || Boolean(profileSkills),
+    !provider || profile?.experienceYears !== undefined,
+    !provider || (Array.isArray(profile?.categoryIds) && profile.categoryIds.length > 0),
+  ];
+  const completion = Math.round((completionItems.filter(Boolean).length / completionItems.length) * 100);
+  const quickActions: Array<{ title: string; route: string; icon: keyof typeof Ionicons.glyphMap }> = user?.role === "provider"
+    ? [
+      { title: "My jobs", route: "Jobs", icon: "briefcase-outline" },
+      { title: "Admin chat", route: "Messages", icon: "chatbubble-ellipses-outline" },
+      { title: "Alerts", route: "Notifications", icon: "notifications-outline" },
+    ]
+    : user?.role === "admin"
+      ? [
+        { title: "Bookings", route: "Requests", icon: "receipt-outline" },
+        { title: "Providers", route: "Providers", icon: "people-outline" },
+        { title: "Management", route: "Tools", icon: "settings-outline" },
+      ]
+      : [
+        { title: "My requests", route: "Requests", icon: "receipt-outline" },
+        { title: "Admin chat", route: "Messages", icon: "chatbubble-ellipses-outline" },
+        { title: "Alerts", route: "Notifications", icon: "notifications-outline" },
+      ];
   return (
     <Page>
-      <TopHeader eyebrow={`${user?.role || ""} account`} title="Your profile" detail="Keep your account and service details up to date." />
-      <Card style={styles.formCard}><Card.Content style={{ gap: 12 }}>
-        <Text variant="titleMedium" style={{ fontWeight: "700" }}>{user?.name}</Text>
-        <Text style={styles.mutedSmall}>{user?.email}</Text><Text style={styles.mutedSmall}>{user?.phone}</Text>
-        {user?.role !== "admin" ? <ProfileEditor key={JSON.stringify(profile)} address={profileAddress} city={profileCity} pincode={profilePincode} provider={user?.role === "provider"} skills={profileSkills} experience={profileExperience} available={isAvailable} busy={busy} onSave={updateProfile} /> : null}
-        {user?.role === "provider" ? <Text style={styles.mutedSmall}>Verification: {String(profile?.verificationStatus || "pending")} · Availability: {String(profile?.availability || "available")}</Text> : null}
-        {error ? <Text style={{ color: "#B42332" }}>{error}</Text> : null}
-        <Button mode="outlined" onPress={() => Alert.alert("Sign out", "Do you want to sign out of Kaamzo?", [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: () => void signOut() }])}>Sign out</Button>
-      </Card.Content></Card>
+      <TopHeader eyebrow="Account" title="Your profile" detail="Manage your personal details and account preferences." />
+      <Card style={styles.profileHero}>
+        <Card.Content style={styles.profileHeroContent}>
+          <Avatar.Text size={70} label={initials} style={styles.profileAvatar} labelStyle={styles.profileAvatarLabel} />
+          <View style={{ flex: 1, gap: 5 }}>
+            <Text variant="titleLarge" style={styles.profileHeroName}>{user?.name}</Text>
+            <Text style={styles.profileHeroEmail}>{user?.email}</Text>
+            <Chip compact style={styles.profileRoleChip} textStyle={styles.profileRoleText}>{roleLabel}</Chip>
+          </View>
+        </Card.Content>
+      </Card>
+      {provider ? (
+        <Card style={styles.profileStatusCard}>
+          <Card.Content style={{ gap: 10 }}>
+            <Text variant="titleSmall" style={{ fontWeight: "700" }}>Provider status</Text>
+            <View style={styles.inline}>
+              <Chip compact icon="shield-check" style={profile?.verificationStatus === "verified" ? styles.verifiedChip : styles.pendingChip}>
+                {String(profile?.verificationStatus || "pending")}
+              </Chip>
+              <Chip compact icon={isAvailable ? "check-circle" : "pause-circle"}>
+                {isAvailable ? "Available for jobs" : "Unavailable"}
+              </Chip>
+            </View>
+          </Card.Content>
+        </Card>
+      ) : null}
+      <Card style={styles.formCard}>
+        <Card.Content style={{ gap: 10 }}>
+          <View style={styles.between}>
+            <Text variant="titleMedium" style={{ fontWeight: "700" }}>Profile strength</Text>
+            <Text style={styles.linkText}>{completion}%</Text>
+          </View>
+          <ProgressBar progress={completion / 100} color="#3158D4" style={styles.profileProgress} />
+          <Text style={styles.mutedSmall}>{completion === 100 ? "Your profile is complete." : "Complete your details to help us serve you better."}</Text>
+        </Card.Content>
+      </Card>
+      {error ? <ErrorBanner message={error} retry={() => void loadProfile()} /> : null}
+      {saved ? <Text style={styles.profileSaved}>{saved}</Text> : null}
+      {loadingProfile ? <LoadingState /> : (
+        <ProfileEditor
+          key={`${user?.name}-${user?.phone}-${JSON.stringify(profile)}`}
+          name={user?.name || ""}
+          phone={user?.phone || ""}
+          address={profileAddress}
+          city={profileCity}
+          pincode={profilePincode}
+          provider={provider}
+          customer={customer}
+          skills={profileSkills}
+          experience={profileExperience}
+          available={isAvailable}
+          busy={busy}
+          onSave={updateProfile}
+        />
+      )}
+      <Text variant="titleMedium" style={shared.heading}>Quick access</Text>
+      <View style={styles.profileQuickGrid}>
+        {quickActions.map((action) => (
+          <Card key={action.route} style={styles.profileQuickCard} onPress={() => navigation.navigate(action.route)}>
+            <Card.Content style={styles.profileQuickContent}>
+              <Ionicons name={action.icon} size={22} color="#3158D4" />
+              <Text variant="labelLarge" style={{ color: "#243657", flex: 1 }}>{action.title}</Text>
+              <Ionicons name="chevron-forward" size={18} color="#98A2B3" />
+            </Card.Content>
+          </Card>
+        ))}
+      </View>
+      <Card style={styles.profileSignOutCard}>
+        <Card.Content style={styles.between}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text variant="titleSmall" style={{ fontWeight: "700" }}>Sign out</Text>
+            <Text style={styles.mutedSmall}>You can sign back in anytime.</Text>
+          </View>
+          <Button mode="outlined" textColor="#B42332" onPress={() => Alert.alert("Sign out", "Do you want to sign out of Kaamzo?", [
+            { text: "Cancel", style: "cancel" },
+            { text: "Sign out", style: "destructive", onPress: () => void signOut() },
+          ])}>Sign out</Button>
+        </Card.Content>
+      </Card>
     </Page>
   );
 }
 
-function ProfileEditor({ address, city, pincode, provider, skills, experience, available, busy, onSave }: {
-  address: string; city: string; pincode: string; provider: boolean; skills: string; experience: string; available: boolean; busy: boolean; onSave: (values: Record<string, unknown>) => Promise<void>;
+function ProfileEditor({ name, phone, address, city, pincode, provider, customer, skills, experience, available, busy, onSave }: {
+  name: string; phone: string; address: string; city: string; pincode: string; provider: boolean; customer: boolean;
+  skills: string; experience: string; available: boolean; busy: boolean; onSave: (values: Record<string, unknown>) => Promise<void>;
 }) {
+  const [nameValue, setNameValue] = useState(name);
+  const [phoneValue, setPhoneValue] = useState(phone);
   const [addressValue, setAddressValue] = useState(address);
   const [cityValue, setCityValue] = useState(city);
   const [pincodeValue, setPincodeValue] = useState(pincode);
@@ -769,25 +971,44 @@ function ProfileEditor({ address, city, pincode, provider, skills, experience, a
   const [experienceValue, setExperienceValue] = useState(experience);
   const [availableValue, setAvailableValue] = useState(available);
   return (
-    <View style={{ gap: 10 }}>
-      <TextInput mode="outlined" label="Address" value={addressValue} onChangeText={setAddressValue} style={{ backgroundColor: "white" }} />
-      {!provider ? <TextInput mode="outlined" label="City" value={cityValue} onChangeText={setCityValue} style={{ backgroundColor: "white" }} /> : null}
-      <TextInput mode="outlined" label="Pincode" value={pincodeValue} onChangeText={setPincodeValue} style={{ backgroundColor: "white" }} />
-      {provider ? <>
-        <TextInput mode="outlined" label="Skills (comma separated)" value={skillsValue} onChangeText={setSkillsValue} style={{ backgroundColor: "white" }} />
-        <TextInput mode="outlined" label="Years of experience" value={experienceValue} onChangeText={setExperienceValue} keyboardType="number-pad" style={{ backgroundColor: "white" }} />
-        <View style={styles.between}><Text>Available for assignments</Text><Switch value={availableValue} onValueChange={setAvailableValue} /></View>
-      </> : null}
-      <Button mode="contained" loading={busy} onPress={() => void onSave({
-        address: addressValue,
-        ...(provider ? {
-          skills: skillsValue.split(",").map((skill) => skill.trim()).filter(Boolean),
-          experienceYears: Number(experienceValue),
-          availability: availableValue ? "available" : "unavailable",
-        } : { city: cityValue }),
-        pincode: pincodeValue,
-      })}>Save profile</Button>
-    </View>
+    <Card style={styles.formCard}>
+      <Card.Content style={{ gap: 12 }}>
+        <Text variant="titleMedium" style={{ fontWeight: "700" }}>Personal details</Text>
+        <TextInput mode="outlined" label="Full name" value={nameValue} onChangeText={setNameValue} style={{ backgroundColor: "white" }} />
+        <TextInput mode="outlined" label="Mobile number" value={phoneValue} onChangeText={setPhoneValue} keyboardType="phone-pad" style={{ backgroundColor: "white" }} />
+        {provider || customer ? <>
+          <Divider />
+          <Text variant="titleSmall" style={{ fontWeight: "700" }}>{provider ? "Service details" : "Home address"}</Text>
+          <TextInput mode="outlined" label="Address" value={addressValue} onChangeText={setAddressValue} style={{ backgroundColor: "white" }} />
+          {customer ? <TextInput mode="outlined" label="City" value={cityValue} onChangeText={setCityValue} style={{ backgroundColor: "white" }} /> : null}
+          <TextInput mode="outlined" label="Pincode" value={pincodeValue} onChangeText={setPincodeValue} style={{ backgroundColor: "white" }} />
+        </> : null}
+        {provider ? <>
+          <TextInput mode="outlined" label="Skills (comma separated)" value={skillsValue} onChangeText={setSkillsValue} style={{ backgroundColor: "white" }} />
+          <TextInput mode="outlined" label="Years of experience" value={experienceValue} onChangeText={setExperienceValue} keyboardType="number-pad" style={{ backgroundColor: "white" }} />
+          <View style={styles.between}><Text>Available for assignments</Text><Switch value={availableValue} onValueChange={setAvailableValue} /></View>
+        </> : null}
+        <Button
+          mode="contained"
+          icon="content-save-outline"
+          loading={busy}
+          disabled={busy || nameValue.trim().length < 2 || phoneValue.trim().length < 7}
+          onPress={() => void onSave({
+            name: nameValue.trim(),
+            phone: phoneValue.trim(),
+            ...(provider || customer ? { address: addressValue.trim(), pincode: pincodeValue.trim() } : {}),
+            ...(customer ? { city: cityValue.trim() } : {}),
+            ...(provider ? {
+              skills: skillsValue.split(",").map((skill) => skill.trim()).filter(Boolean),
+              experienceYears: Number(experienceValue),
+              availability: availableValue ? "available" : "unavailable",
+            } : {}),
+          })}
+        >
+          Save changes
+        </Button>
+      </Card.Content>
+    </Card>
   );
 }
 
@@ -795,6 +1016,28 @@ const styles = StyleSheet.create({
   header: { gap: 4, paddingTop: 4, paddingBottom: 8 },
   eyebrow: { color: "#3158D4", fontWeight: "700", letterSpacing: 0.8 },
   hero: { borderRadius: 20, backgroundColor: "#3158D4", padding: 5 },
+  profileHero: { borderRadius: 22, backgroundColor: "#3158D4", overflow: "hidden" },
+  profileHeroContent: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
+  profileAvatar: { backgroundColor: "#FFFFFF" },
+  profileAvatarLabel: { color: "#3158D4", fontWeight: "800" },
+  profileHeroName: { color: "#FFFFFF", fontWeight: "800" },
+  profileHeroEmail: { color: "#DCE5FF", fontSize: 13 },
+  profileRoleChip: { alignSelf: "flex-start", backgroundColor: "#FFFFFF" },
+  profileRoleText: { color: "#3158D4", fontWeight: "700" },
+  profileStatusCard: { borderRadius: 18, backgroundColor: "#FFFFFF" },
+  verifiedChip: { backgroundColor: "#E8F7EE" },
+  pendingChip: { backgroundColor: "#FFF4DB" },
+  profileProgress: { height: 8, borderRadius: 8, backgroundColor: "#E8ECF5" },
+  profileSaved: { color: "#16754C", marginHorizontal: 4, fontWeight: "600" },
+  profileQuickGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  profileQuickCard: { width: "48%", borderRadius: 16, backgroundColor: "#FFFFFF" },
+  profileQuickContent: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 8 },
+  profileSignOutCard: { borderRadius: 18, backgroundColor: "#FFFFFF" },
+  providerHero: { borderRadius: 20, backgroundColor: "#3158D4" },
+  providerHeroTitle: { color: "#FFFFFF", fontWeight: "800" },
+  providerHeroText: { color: "#E5EBFF", lineHeight: 20, marginTop: 4 },
+  providerAvailableChip: { backgroundColor: "#E8F7EE" },
+  providerUnavailableChip: { backgroundColor: "#FFF4DB" },
   categoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   categoryCard: { width: "31.5%", borderRadius: 16, backgroundColor: "white", minHeight: 92 },
   categoryIcon: { fontSize: 24 },
