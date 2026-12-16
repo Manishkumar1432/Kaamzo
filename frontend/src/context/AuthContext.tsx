@@ -3,7 +3,7 @@ import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 import api, { clearToken, saveToken } from "../services/api";
 
-export type UserRole = "customer" | "provider" | "admin";
+export type UserRole = "customer" | "provider";
 export type AppUser = { id: string; name: string; email: string; phone: string; role: UserRole };
 type AuthContextValue = {
   user: AppUser | null;
@@ -15,6 +15,16 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function isAppUser(value: unknown): value is AppUser {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (candidate.role === "customer" || candidate.role === "provider")
+    && typeof candidate.id === "string"
+    && typeof candidate.name === "string"
+    && typeof candidate.email === "string"
+    && typeof candidate.phone === "string";
+}
 
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -32,7 +42,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         const token = await SecureStore.getItemAsync("kaamzo_token");
         if (token) {
           const response = await api.get("/auth/me");
-          if (active) setUser(response.data.user as AppUser);
+          if (active && isAppUser(response.data.user)) setUser(response.data.user);
+          else if (active) await clearToken();
         }
       } catch (error) {
         if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status || 0)) {
@@ -48,8 +59,12 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const response = await api.post("/auth/login", { email, password });
+    if (!isAppUser(response.data.user)) {
+      await clearToken();
+      throw new Error("Admin accounts must use the Kaamzo Admin app.");
+    }
     await saveToken(response.data.token as string);
-    setUser(response.data.user as AppUser);
+    setUser(response.data.user);
   }, []);
 
   const signUp = useCallback(async (values: Record<string, unknown>) => {

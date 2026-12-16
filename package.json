@@ -3,14 +3,17 @@
   "private": true,
   "workspaces": [
     "backend",
-    "frontend"
+    "frontend",
+    "Admin"
   ],
   "scripts": {
     "dev:api": "npm run dev -w backend",
     "build:api": "npm run build -w backend",
     "start:api": "npm run start -w backend",
     "dev:mobile": "npm run start -w frontend",
-    "typecheck:mobile": "npm run typecheck -w frontend"
+    "typecheck:mobile": "npm run typecheck -w frontend",
+    "dev:admin": "npm run start -w @kaamzo/admin",
+    "typecheck:admin": "npm run typecheck -w @kaamzo/admin"
   },
   "overrides": {
     "minimatch": "^11.0.10"

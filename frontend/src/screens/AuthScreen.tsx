@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Image, KeyboardAvoidingView, Linking, Platform, StyleSheet, View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
-import { Button, Card, SegmentedButtons, Text, TextInput } from "react-native-paper";
+import { Button, Card, SegmentedButtons, Text, TextInput, useTheme } from "react-native-paper";
 import { useAuth } from "../context/AuthContext";
 import api, { errorMessage } from "../services/api";
 import { Page } from "../components/Screen";
+import { colors } from "../theme";
 
 type AuthValues = {
   name: string;
@@ -24,6 +25,7 @@ const emptyValues: AuthValues = { name: "", email: "", phone: "", password: "", 
 
 export function AuthScreen() {
   const { signIn, signUp } = useAuth();
+  const theme = useTheme();
   const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
   const [role, setRole] = useState<"customer" | "provider">("customer");
   const [categories, setCategories] = useState<Array<{ _id: string; name: string }>>([]);
@@ -117,7 +119,6 @@ export function AuthScreen() {
           autoCapitalize={name === "email" ? "none" : "sentences"}
           keyboardType={name === "email" ? "email-address" : name === "phone" || name === "pincode" ? "phone-pad" : "default"}
           error={Boolean(fieldState.error)}
-          style={styles.input}
         />
       )}
     />
@@ -176,16 +177,20 @@ export function AuthScreen() {
                   </View>
                 ) : null}
               </>
-            ) : mode === "login" ? <Text variant="titleMedium" style={styles.title}>Welcome back</Text> : null}
+            ) : mode === "login" ? (
+              <View style={styles.welcome}>
+                <Text variant="titleLarge" style={styles.title}>Welcome back</Text>
+                <Text style={styles.subtitle}>Book trusted local professionals with support from the Kaamzo team.</Text>
+              </View>
+            ) : null}
             {mode !== "reset" ? field("email", "Email address", { required: "Email is required", pattern: { value: /^\S+@\S+\.\S+$/, message: "Enter a valid email" } }) : null}
             {field("password", "Password (10+ characters)", { required: "Password is required", minLength: 10 }, true)}
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            {error ? <Text style={{ color: theme.colors.error }}>{error}</Text> : null}
+            {notice ? <Text style={{ color: theme.dark ? "#86EFAC" : colors.success }}>{notice}</Text> : null}
             <Button mode="contained" loading={busy} disabled={busy} onPress={() => { void handleSubmit(submit)(); }} contentStyle={{ height: 48 }}>
               {mode === "login" ? "Sign in" : mode === "reset" ? "Update password" : "Create account"}
             </Button>
             {mode === "login" ? <Button onPress={forgotPassword}>Forgot password?</Button> : null}
-            <Text variant="bodySmall" style={styles.footnote}>Admin accounts are created securely by your service administrator.</Text>
           </Card.Content>
         </Card>
       </Page>
@@ -195,12 +200,11 @@ export function AuthScreen() {
 
 const styles = StyleSheet.create({
   brand: { alignItems: "center", paddingVertical: 8 },
-  logoImage: { width: 184, height: 184 },
-  card: { borderRadius: 22, backgroundColor: "white" },
-  title: { color: "#172B4D", fontWeight: "700" },
-  input: { backgroundColor: "white" },
-  error: { color: "#C43342" },
-  notice: { color: "#16754C" },
-  footnote: { textAlign: "center", color: "#667085" },
+  logoImage: { width: 176, height: 176 },
+  card: { borderRadius: 24, elevation: 3, shadowColor: "#172B4D", shadowOpacity: 0.06, shadowOffset: { width: 0, height: 5 }, shadowRadius: 14 },
+  welcome: { gap: 4 },
+  title: { fontWeight: "800" },
+  subtitle: { lineHeight: 20 },
+  footnote: { textAlign: "center" },
   categoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
 });

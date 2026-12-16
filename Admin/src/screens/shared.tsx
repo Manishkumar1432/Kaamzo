@@ -1,0 +1,205 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, Image, StyleSheet, View } from "react-native";
+import { Button, Card, Chip, Divider, Switch, Text, useTheme } from "react-native-paper";
+import api, { errorMessage } from "../services/api";
+import { styles as shared } from "../components/Screen";
+import { colors } from "../theme";
+import type { Booking, ProviderProfile } from "./screenTypes";
+
+export function useRequest<T>(url: string, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(async (refresh = false) => {
+    try {
+      if (refresh) setRefreshing(true);
+      else setLoading(true);
+      setError("");
+      const response = await api.get(url);
+      setData(response.data as T);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, ...deps]);
+  useEffect(() => { void load(); }, [load]);
+  return { data, loading, error, refreshing, reload: load };
+}
+
+export function TopHeader({ eyebrow, title, detail }: { eyebrow: string; title: string; detail?: string }) {
+  return (
+    <View style={styles.header}>
+      <Text variant="labelLarge" style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text>
+      <Text variant="headlineSmall" style={shared.heading}>{title}</Text>
+      {detail ? <Text style={shared.muted}>{detail}</Text> : null}
+    </View>
+  );
+}
+
+export function ErrorBanner({ message, retry }: { message: string; retry?: () => void }) {
+  const theme = useTheme();
+  if (!message) return null;
+  return <Card style={[styles.errorCard, { backgroundColor: theme.dark ? "#3B1D25" : "#FFF0F0", borderColor: theme.dark ? "#7F2938" : "#FAD1D1" }]}><Card.Content style={styles.inline}><Text style={{ color: theme.colors.error, flex: 1 }}>{message}</Text>{retry ? <Button compact onPress={retry}>Retry</Button> : null}</Card.Content></Card>;
+}
+
+export function BookingCard({ booking, admin, allowCancel, onChanged }: { booking: Booking; admin?: boolean; allowCancel?: boolean; onChanged?: () => void }) {
+  const theme = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const [providers, setProviders] = useState<ProviderProfile[]>([]);
+  const [providerId, setProviderId] = useState("");
+  const [status, setStatus] = useState(booking.status);
+  const [sharing, setSharing] = useState(Boolean(booking.contactSharingAuthorized));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function cancelBooking() {
+    try {
+      await api.post(`/bookings/${booking.id}/cancel`);
+      onChanged?.();
+    } catch (requestError) { setError(errorMessage(requestError)); }
+  }
+
+  async function loadProviders() {
+    try {
+      const response = await api.get("/admin/providers?verificationStatus=verified");
+      setProviders(response.data as ProviderProfile[]);
+    } catch (requestError) { setError(errorMessage(requestError)); }
+  }
+  async function assign() {
+    if (!providerId) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api.post(`/admin/bookings/${booking.id}/assign`, { providerId });
+      setExpanded(false);
+      onChanged?.();
+    } catch (requestError) { setError(errorMessage(requestError)); }
+    finally { setSaving(false); }
+  }
+  async function updateStatus(nextStatus: string) {
+    setSaving(true);
+    try {
+      await api.patch(`/admin/bookings/${booking.id}/status`, { status: nextStatus });
+      setStatus(nextStatus);
+      onChanged?.();
+    } catch (requestError) { setError(errorMessage(requestError)); }
+    finally { setSaving(false); }
+  }
+  async function updateSharing(value: boolean) {
+    setSharing(value);
+    try {
+      await api.patch(`/admin/bookings/${booking.id}/contact-sharing`, { authorized: value });
+      onChanged?.();
+    } catch (requestError) { setSharing(!value); setError(errorMessage(requestError)); }
+  }
+
+  return (
+    <Card style={styles.bookingCard}>
+      <Card.Content style={{ gap: 9 }}>
+        <View style={styles.between}>
+          <View style={{ flex: 1 }}>
+            <Text variant="labelMedium" style={styles.eyebrow}>{booking.bookingId}</Text>
+            <Text variant="titleMedium" style={{ fontWeight: "700" }}>{booking.category?.name || "Home service"}</Text>
+          </View>
+          <Chip compact style={[styles.statusChip, { backgroundColor: theme.colors.primaryContainer }]} textStyle={{ color: theme.colors.onPrimaryContainer }}>{status}</Chip>
+        </View>
+        <Text numberOfLines={expanded ? 5 : 2} style={styles.body}>{booking.description}</Text>
+        <Text style={styles.mutedSmall}>⌖ {booking.city} · {booking.pincode}</Text>
+        <Text style={styles.mutedSmall}>◷ {new Date(booking.preferredDate).toLocaleDateString()} · {booking.preferredTime}</Text>
+        {booking.imageUrl ? <Image source={{ uri: booking.imageUrl }} style={styles.bookingImage} /> : null}
+        {!admin && booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name}{booking.provider.phone ? ` · ${booking.provider.phone}` : " · contact via admin"}</Text> : null}
+        {!admin && booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name}{booking.customer.phone ? ` · ${booking.customer.phone}` : " · contact via admin"}</Text> : null}
+        {allowCancel && !["Completed", "Cancelled"].includes(status) ? <Button compact textColor={theme.colors.error} onPress={() => Alert.alert("Cancel request", "Are you sure you want to cancel this service request?", [
+          { text: "Keep request", style: "cancel" },
+          { text: "Cancel request", style: "destructive", onPress: () => void cancelBooking() },
+        ])}>Cancel request</Button> : null}
+        {admin && booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name} · {booking.customer.phone} · {booking.customer.email}</Text> : null}
+        {admin && booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name} · {booking.provider.phone}</Text> : null}
+        {admin ? (
+          <>
+            <Divider />
+            <View style={styles.between}><Text>Allow customer/provider contact sharing</Text><Switch value={sharing} onValueChange={updateSharing} /></View>
+            <View style={styles.inline}>
+              <Button compact mode="outlined" onPress={() => { setExpanded(!expanded); if (!providers.length) void loadProviders(); }}>Assign provider</Button>
+              <Button compact onPress={() => {
+                const next = ["Under Review", "Provider Assigned", "Accepted", "In Progress", "Completed", "Cancelled"];
+                Alert.alert("Update booking status", "Choose the next status.", [
+                  ...next.map((value) => ({ text: value, onPress: () => { void updateStatus(value); } })),
+                  { text: "Cancel", style: "cancel" },
+                ]);
+              }}>Change status</Button>
+            </View>
+            {expanded ? (
+              <View style={{ gap: 8 }}>
+                <Text variant="labelLarge">Verified providers for this job</Text>
+                {providers.filter((provider) => provider.categoryIds.some((category) => category.name === booking.category?.name)).map((provider) => (
+                  <Chip key={provider.userId._id} selected={providerId === provider.userId._id} onPress={() => setProviderId(provider.userId._id)}>
+                    {provider.userId.name} · {provider.availability}
+                  </Chip>
+                ))}
+                <Button mode="contained" disabled={!providerId || saving} loading={saving} onPress={assign}>Confirm assignment</Button>
+              </View>
+            ) : null}
+          </>
+        ) : null}
+        {error ? <Text style={{ color: theme.colors.error }}>{error}</Text> : null}
+      </Card.Content>
+    </Card>
+  );
+}
+
+export const styles = StyleSheet.create({
+  header: { gap: 4, paddingTop: 4, paddingBottom: 8 },
+  eyebrow: { color: colors.primary, fontWeight: "700", letterSpacing: 0.8 },
+  heroShadow: { borderRadius: 22, backgroundColor: "#0B1F47", elevation: 5, shadowColor: colors.primary, shadowOpacity: 0.2, shadowOffset: { width: 0, height: 7 }, shadowRadius: 14 },
+  heroBanner: { width: "100%", aspectRatio: 2, borderRadius: 22, overflow: "hidden" },
+  heroBannerImage: { borderRadius: 22 },
+  heroBookTarget: { position: "absolute", left: "3.5%", top: "56%", width: "31%", height: "24%", borderRadius: 28, backgroundColor: "transparent" },
+  profileHero: { borderRadius: 22, backgroundColor: colors.primary, overflow: "hidden" },
+  profileHeroContent: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
+  profileAvatar: { backgroundColor: "#FFFFFF" },
+  profileAvatarLabel: { color: colors.primary, fontWeight: "800" },
+  profileHeroName: { color: "#FFFFFF", fontWeight: "800" },
+  profileHeroEmail: { color: "#DCE5FF", fontSize: 13 },
+  profileRoleChip: { alignSelf: "flex-start", backgroundColor: "#FFFFFF" },
+  profileRoleText: { color: colors.primary, fontWeight: "700" },
+  profileStatusCard: { borderRadius: 18 },
+  verifiedChip: { backgroundColor: "#E8F7EE" },
+  pendingChip: { backgroundColor: "#FFF4DB" },
+  profileProgress: { height: 8, borderRadius: 8, backgroundColor: "#E8ECF5" },
+  profileQuickGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  profileQuickCard: { width: "48%", borderRadius: 18, elevation: 1 },
+  profileQuickContent: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 8 },
+  profileSignOutCard: { borderRadius: 18 },
+  appearanceContent: { flexDirection: "row", alignItems: "center", gap: 12 },
+  appearanceIcon: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.orangeTint },
+  providerHero: { borderRadius: 22, backgroundColor: colors.primary, elevation: 3, shadowColor: colors.primary, shadowOpacity: 0.16, shadowOffset: { width: 0, height: 6 }, shadowRadius: 12 },
+  providerHeroTitle: { color: "#FFFFFF", fontWeight: "800" },
+  providerHeroText: { color: "#DCEBFF", lineHeight: 20, marginTop: 4 },
+  providerIconBadge: { width: 54, height: 54, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
+  providerAvailableChip: { backgroundColor: "#E8F7EE" },
+  providerUnavailableChip: { backgroundColor: "#FFF4DB" },
+  categoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  categoryCard: { width: "31.5%", borderRadius: 18, minHeight: 112, elevation: 1 },
+  categoryIconBadge: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.orangeTint, alignItems: "center", justifyContent: "center", marginBottom: 3 },
+  categoryIcon: { fontSize: 22 },
+  bookingCard: { borderRadius: 20, elevation: 1 },
+  formCard: { borderRadius: 22, elevation: 1 },
+  statusChip: { backgroundColor: colors.blueTint },
+  body: { lineHeight: 20 },
+  mutedSmall: { fontSize: 12 },
+  linkText: { color: colors.primary, fontWeight: "700" },
+  inline: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  errorCard: { borderRadius: 16, backgroundColor: "#FFF0F0", borderWidth: 1, borderColor: "#FAD1D1" },
+  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  metric: { width: "48%", borderRadius: 18, elevation: 1 },
+  metricValue: { color: colors.primary, fontWeight: "800" },
+  bookingImage: { width: "100%", height: 160, borderRadius: 14 },
+  messageBubble: { alignSelf: "flex-start", maxWidth: "90%", borderRadius: 14, padding: 12, gap: 5 },
+  unreadCard: { borderWidth: 1, borderColor: colors.blueBorder },
+});

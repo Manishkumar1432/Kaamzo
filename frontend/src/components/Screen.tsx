@@ -3,9 +3,11 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { ActivityIndicator, Button, Card, Text, useTheme } from "react-native-paper";
 
 export function Page({ children, scroll = true }: React.PropsWithChildren<{ scroll?: boolean }>) {
+  const theme = useTheme();
+  const pageStyle = [styles.page, { backgroundColor: theme.colors.background }];
   return scroll
-    ? <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-    : <View style={styles.page}>{children}</View>;
+    ? <ScrollView contentContainerStyle={pageStyle} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+    : <View style={pageStyle}>{children}</View>;
 }
 
 export function LoadingState() {
@@ -15,7 +17,7 @@ export function LoadingState() {
 export function EmptyState({ title, body, action, onAction }: { title: string; body: string; action?: string; onAction?: () => void }) {
   const theme = useTheme();
   return (
-    <Card style={styles.empty}>
+    <Card style={[styles.empty, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}>
       <Card.Content style={styles.center}>
         <Text variant="titleMedium">{title}</Text>
         <Text style={[styles.muted, { textAlign: "center" }]}>{body}</Text>
@@ -26,10 +28,10 @@ export function EmptyState({ title, body, action, onAction }: { title: string; b
 }
 
 export const styles = StyleSheet.create({
-  page: { padding: 18, paddingBottom: 32, gap: 14, flexGrow: 1, backgroundColor: "#F7F8FC" },
+  page: { padding: 20, paddingBottom: 36, gap: 16, flexGrow: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  muted: { color: "#667085", marginTop: 5 },
-  empty: { borderRadius: 18, backgroundColor: "white", marginTop: 12 },
-  heading: { color: "#172B4D", fontWeight: "700" },
+  muted: { marginTop: 5 },
+  empty: { borderRadius: 20, marginTop: 12, borderWidth: 1, elevation: 1 },
+  heading: { fontWeight: "700" },
   section: { marginTop: 4, marginBottom: 4 },
 });

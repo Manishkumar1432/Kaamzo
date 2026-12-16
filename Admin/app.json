@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Kaamzo Admin",
+    "slug": "kaamzo-admin",
+    "scheme": "kaamzo-admin",
+    "version": "1.0.0",
+    "icon": "./assets/kaamzo-logo.png",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.kaamzo.admin"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/kaamzo-logo.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ]
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Kaamzo home services
 
-Kaamzo is a role-based home-service booking app: customers request work, admins coordinate and assign verified providers, and providers see only the job details needed to complete assigned work. Customer/provider contact details are not exposed across roles.
+Kaamzo has separate Expo apps for customers/providers and administrators. Customers request work, admins coordinate and assign verified providers, and providers see only the job details needed to complete assigned work. Customer/provider contact details are not exposed across roles.
 
 ## Requirements
 
@@ -17,13 +17,16 @@ Kaamzo is a role-based home-service booking app: customers request work, admins 
 4. Install from the repository root with `npm install`.
 5. In one terminal run `npm run dev:api`.
 6. The mobile app defaults to the deployed API at `https://kaamzo-9p7v.onrender.com/api`. To override it, copy `frontend/.env.example` to `frontend/.env` and set `EXPO_PUBLIC_API_URL`. For local-device testing, use your computer's reachable LAN address (not `localhost`). Run `npm run dev:mobile`.
-7. Create the first admin via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in the backend environment, then `npm run seed:admin -w backend`. Public registration permits customer/provider roles only.
+7. Run the separate admin app with `npm run dev:admin`. To override its API URL, copy `Admin/.env.example` to `Admin/.env` and set `EXPO_PUBLIC_API_URL`.
+8. Create the first admin via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in the backend environment, then `npm run seed:admin -w backend`. Public registration permits customer/provider roles only; administrator accounts can sign in only in the Admin app.
 
 The API listens on port 4000 by default. `GET /api/health` is a database-aware health check. The first call to `GET /api/categories` creates the standard service categories if the collection is empty.
 
 ## Android build
 
 Install EAS CLI (`npm install --global eas-cli`), run `eas login`, then from `frontend` run `eas build:configure` and `eas build --platform android --profile preview`. For local device testing, `npx expo run:android` requires Android Studio and an Android SDK.
+
+The Admin app has its own Expo configuration and Android package ID. Build it separately from `Admin` after configuring EAS for that app.
 
 ## Current API surface
 
