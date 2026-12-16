@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Linking, Platform, StyleSheet, View } from "react-native";
+import { Image, KeyboardAvoidingView, Linking, Platform, StyleSheet, View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
 import { Button, Card, SegmentedButtons, Text, TextInput } from "react-native-paper";
 import { useAuth } from "../context/AuthContext";
@@ -127,8 +127,12 @@ export function AuthScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Page>
         <View style={styles.brand}>
-          <Text variant="headlineMedium" style={styles.logo}>kaamzo</Text>
-          <Text variant="bodyLarge" style={styles.subtitle}>Trusted help for every corner of home.</Text>
+          <Image
+            source={require("../../assets/kaamzo-logo.png")}
+            style={styles.logoImage}
+            resizeMode="contain"
+            accessibilityLabel="Kaamzo Home Services"
+          />
         </View>
         <Card style={styles.card}>
           <Card.Content style={{ gap: 14 }}>
@@ -190,9 +194,8 @@ export function AuthScreen() {
 }
 
 const styles = StyleSheet.create({
-  brand: { paddingVertical: 28, gap: 6 },
-  logo: { color: "#3158D4", fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: "#667085" },
+  brand: { alignItems: "center", paddingVertical: 8 },
+  logoImage: { width: 184, height: 184 },
   card: { borderRadius: 22, backgroundColor: "white" },
   title: { color: "#172B4D", fontWeight: "700" },
   input: { backgroundColor: "white" },
