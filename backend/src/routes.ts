@@ -38,7 +38,7 @@ const paymentsRouter = Router();
 function tokenFor(id: string, role: Role): string {
   const secret = process.env.JWT_SECRET;
   if (!secret || secret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
-  return jwt.sign({ role, sub: id }, secret, { expiresIn: (process.env.JWT_EXPIRES_IN || "7d") as jwt.SignOptions["expiresIn"] });
+  return jwt.sign({ role, sub: id }, secret, { expiresIn: (process.env.JWT_EXPIRES_IN || "30d") as jwt.SignOptions["expiresIn"] });
 }
 
 async function notify(userId: unknown, title: string, body: string, bookingId?: unknown): Promise<void> {

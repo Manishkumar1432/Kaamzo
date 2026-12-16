@@ -11,7 +11,7 @@ Kaamzo is a role-based home-service booking app: customers request work, admins 
 
 ## Configure and run
 
-1. Copy `backend/.env.example` to `backend/.env`. Set `MONGO_URI` and a long random `JWT_SECRET`. Do not commit `.env`. Rotate any database credentials that have been shared in chat, logs, or source control.
+1. Copy `backend/.env.example` to `backend/.env`. Set `MONGO_URI` and a long random `JWT_SECRET`. `JWT_EXPIRES_IN` defaults to 30 days. Do not commit `.env`. Rotate any database credentials that have been shared in chat, logs, or source control.
 2. For photo storage, configure Cloudinary and a **signed** upload preset restricted to image formats and a 5 MB maximum, then set the four Cloudinary variables. Without them, the API reports image uploads unavailable rather than silently accepting a broken upload.
 3. Configure `SMTP_URL`, `MAIL_FROM`, and `APP_RESET_URL` to enable password reset emails. The reset deep link opens the mobile password reset form.
 4. Install from the repository root with `npm install`.
