@@ -99,14 +99,6 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                 <Button compact mode={satisfied === true ? "contained" : "outlined"} onPress={() => setSatisfied(true)}>Satisfied</Button>
                 <Button compact mode={satisfied === false ? "contained" : "outlined"} onPress={() => setSatisfied(false)}>Not satisfied</Button>
               </View>
-              {satisfied === true ? (
-                <Image
-                  source={require("../../assets/feedback-payment-qr.jpeg")}
-                  style={styles.feedbackQr}
-                  resizeMode="contain"
-                  accessibilityLabel="PhonePe payment QR code"
-                />
-              ) : null}
               <Text variant="titleSmall">Rate the service</Text>
               <View style={styles.inline}>
                 {[1, 2, 3, 4, 5].map((value) => (
@@ -115,6 +107,14 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                   </Button>
                 ))}
               </View>
+              {satisfied === true ? (
+                <Image
+                  source={require("../../assets/feedback-payment-qr.jpeg")}
+                  style={styles.feedbackQr}
+                  resizeMode="contain"
+                  accessibilityLabel="PhonePe payment QR code"
+                />
+              ) : null}
               <Button mode="contained" disabled={satisfied === null || rating < 1 || savingFeedback} loading={savingFeedback} onPress={() => void submitFeedback()}>
                 Submit feedback
               </Button>
