@@ -126,6 +126,14 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
         ])}>Cancel request</Button> : null}
         {admin && booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name} · {booking.customer.phone} · {booking.customer.email}</Text> : null}
         {admin && booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name} · {booking.provider.phone}</Text> : null}
+        {admin && booking.status === "Completed" ? (
+          <View style={{ gap: 4 }}>
+            <Text variant="titleSmall">Customer feedback</Text>
+            {booking.feedbackSubmittedAt
+              ? <Text style={styles.body}>{booking.customerSatisfied ? "Satisfied" : "Not satisfied"} · {"★".repeat(booking.customerRating || 0)}{"☆".repeat(5 - (booking.customerRating || 0))}</Text>
+              : <Text style={styles.mutedSmall}>Not submitted yet</Text>}
+          </View>
+        ) : null}
         {admin ? (
           <>
             <Divider />

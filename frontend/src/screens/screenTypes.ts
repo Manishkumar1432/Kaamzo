@@ -11,6 +11,9 @@ export type Booking = {
   preferredTime: string;
   imageUrl: string;
   status: string;
+  customerSatisfied?: boolean | null;
+  customerRating?: number | null;
+  feedbackSubmittedAt?: string | null;
   provider?: { name: string; email?: string; phone?: string } | null;
   customer?: { name: string; email?: string; phone?: string } | null;
 };

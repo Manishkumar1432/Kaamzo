@@ -49,12 +49,26 @@ export function ErrorBanner({ message, retry }: { message: string; retry?: () =>
 export function BookingCard({ booking, allowCancel, onChanged }: { booking: Booking; allowCancel?: boolean; onChanged?: () => void }) {
   const theme = useTheme();
   const [error, setError] = useState("");
+  const [satisfied, setSatisfied] = useState<boolean | null>(null);
+  const [rating, setRating] = useState(0);
+  const [savingFeedback, setSavingFeedback] = useState(false);
 
   async function cancelBooking() {
     try {
       await api.post(`/bookings/${booking.id}/cancel`);
       onChanged?.();
     } catch (requestError) { setError(errorMessage(requestError)); }
+  }
+
+  async function submitFeedback() {
+    if (satisfied === null || rating < 1) return;
+    setSavingFeedback(true);
+    setError("");
+    try {
+      await api.post(`/bookings/${booking.id}/feedback`, { satisfied, rating });
+      onChanged?.();
+    } catch (requestError) { setError(errorMessage(requestError)); }
+    finally { setSavingFeedback(false); }
   }
 
   return (
@@ -72,6 +86,33 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
         <Text style={styles.mutedSmall}>◷ {new Date(booking.preferredDate).toLocaleDateString()} · {booking.preferredTime}</Text>
         {booking.imageUrl ? <Image source={{ uri: booking.imageUrl }} style={styles.bookingImage} /> : null}
         {booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name}{booking.provider.phone ? ` · ${booking.provider.phone}` : " · contact via admin"}</Text> : null}
+        {allowCancel && booking.status === "Completed" ? (
+          booking.feedbackSubmittedAt ? (
+            <View style={{ gap: 4 }}>
+              <Text variant="titleSmall">Your feedback</Text>
+              <Text style={styles.body}>{booking.customerSatisfied ? "Satisfied" : "Not satisfied"} · {"★".repeat(booking.customerRating || 0)}{"☆".repeat(5 - (booking.customerRating || 0))}</Text>
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Text variant="titleSmall">Was the service satisfactory?</Text>
+              <View style={styles.inline}>
+                <Button compact mode={satisfied === true ? "contained" : "outlined"} onPress={() => setSatisfied(true)}>Satisfied</Button>
+                <Button compact mode={satisfied === false ? "contained" : "outlined"} onPress={() => setSatisfied(false)}>Not satisfied</Button>
+              </View>
+              <Text variant="titleSmall">Rate the service</Text>
+              <View style={styles.inline}>
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <Button key={value} compact onPress={() => setRating(value)} accessibilityLabel={`${value} star${value === 1 ? "" : "s"}`}>
+                    {value <= rating ? "★" : "☆"}
+                  </Button>
+                ))}
+              </View>
+              <Button mode="contained" disabled={satisfied === null || rating < 1 || savingFeedback} loading={savingFeedback} onPress={() => void submitFeedback()}>
+                Submit feedback
+              </Button>
+            </View>
+          )
+        ) : null}
         {booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name}{booking.customer.phone ? ` · ${booking.customer.phone}` : " · contact via admin"}</Text> : null}
         {allowCancel && !["In Progress", "Completed", "Cancelled"].includes(booking.status) ? <Button compact textColor={theme.colors.error} onPress={() => Alert.alert("Cancel request", "Are you sure you want to cancel this service request?", [
           { text: "Keep request", style: "cancel" },

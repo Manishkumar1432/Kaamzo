@@ -100,6 +100,9 @@ const bookingSchema = new Schema(
     contactSharingAuthorizedAt: { type: Date, default: null },
     cancelledBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     completedAt: { type: Date, default: null },
+    customerSatisfied: { type: Boolean, default: null },
+    customerRating: { type: Number, min: 1, max: 5, default: null },
+    feedbackSubmittedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

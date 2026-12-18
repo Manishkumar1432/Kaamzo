@@ -44,7 +44,7 @@ export function BookingsScreen() {
       });
       connection.on("disconnect", () => { if (active) setRealtimeConnected(false); });
       connection.on("booking:status", (event: { bookingId: string; status: string }) => {
-        if (active && event.status === "In Progress") void request.reload(true);
+        if (active) void request.reload(true);
       });
     }
     void connectRealtime().catch((error: unknown) => {

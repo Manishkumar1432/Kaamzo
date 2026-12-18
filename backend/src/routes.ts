@@ -66,6 +66,11 @@ async function bookingView(booking: any, viewerRole: Role): Promise<Record<strin
     status: booking.status,
     createdAt: booking.createdAt,
   };
+  if (viewerRole === "customer" || viewerRole === "admin") {
+    output.customerSatisfied = booking.customerSatisfied ?? null;
+    output.customerRating = booking.customerRating ?? null;
+    output.feedbackSubmittedAt = booking.feedbackSubmittedAt || null;
+  }
   if (viewerRole === "admin") {
     const [customer, provider] = await Promise.all([
       User.findById(booking.customerId).select("name email phone"),
@@ -365,6 +370,55 @@ bookingRouter.post(
     res.json(await bookingView(booking, "customer"));
   }),
 );
+bookingRouter.post(
+  "/:id/feedback",
+  allowRoles("customer"),
+  asyncRoute(async (req, res) => {
+    const input = z.object({
+      satisfied: z.boolean(),
+      rating: z.number().int().min(1).max(5),
+    }).parse(req.body);
+    const bookingId = idSchema.parse(req.params.id);
+    const booking = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        customerId: req.auth!.id,
+        status: "Completed",
+        feedbackSubmittedAt: null,
+      },
+      {
+        $set: {
+          customerSatisfied: input.satisfied,
+          customerRating: input.rating,
+          feedbackSubmittedAt: new Date(),
+        },
+      },
+      { new: true },
+    );
+    if (!booking) {
+      const existing = await Booking.findOne({ _id: bookingId, customerId: req.auth!.id });
+      if (!existing) {
+        res.status(404).json({ error: "Booking not found" });
+        return;
+      }
+      if (existing.get("status") !== "Completed") {
+        res.status(409).json({ error: "Feedback is available after the service is completed" });
+        return;
+      }
+      res.status(409).json({ error: "Feedback has already been submitted for this request" });
+      return;
+    }
+    const admins = await User.find({ role: "admin", isActive: true }).distinct("_id");
+    const satisfaction = input.satisfied ? "Satisfied" : "Not satisfied";
+    await Notification.insertMany(admins.map((userId) => ({
+      userId,
+      title: "Customer feedback received",
+      body: `Request ${booking.get("bookingId")}: ${satisfaction}, ${input.rating}/5 stars.`,
+      bookingId: booking._id,
+    })));
+    res.json(await bookingView(booking, "customer"));
+  }),
+);
 bookingRouter.get(
   "/provider/jobs",
   allowRoles("provider"),
@@ -406,7 +460,7 @@ bookingRouter.patch(
       res.status(409).json({ error: "That job status transition is not allowed" });
       return;
     }
-    if (input.status === "In Progress") {
+    if (input.status === "In Progress" || input.status === "Completed") {
       emitBookingStatusToCustomer(String(booking.get("customerId")), String(booking._id), input.status);
     }
     await ProviderAssignment.updateOne({ bookingId: booking._id, providerId: req.auth!.id }, { status: input.status.toLowerCase() });
