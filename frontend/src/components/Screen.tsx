@@ -6,7 +6,7 @@ export function Page({ children, scroll = true }: React.PropsWithChildren<{ scro
   const theme = useTheme();
   const pageStyle = [styles.page, { backgroundColor: theme.colors.background }];
   return scroll
-    ? <ScrollView contentContainerStyle={pageStyle} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+    ? <ScrollView contentContainerStyle={pageStyle} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
     : <View style={pageStyle}>{children}</View>;
 }
 
@@ -31,7 +31,7 @@ export const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 36, gap: 16, flexGrow: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   muted: { marginTop: 5 },
-  empty: { borderRadius: 20, marginTop: 12, borderWidth: 1, elevation: 1 },
+  empty: { borderRadius: 16, marginTop: 12, borderWidth: 1, elevation: 1 },
   heading: { fontWeight: "700" },
   section: { marginTop: 4, marginBottom: 4 },
 });

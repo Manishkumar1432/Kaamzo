@@ -19,6 +19,7 @@ import {
   User,
 } from "./models";
 import { allowRoles, requireAuth, activeAccount } from "./middleware/auth";
+import { emitBookingStatusToCustomer } from "./realtime";
 import { sendPasswordResetEmail } from "./services/email";
 
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -333,23 +334,28 @@ bookingRouter.post(
   "/:id/cancel",
   allowRoles("customer"),
   asyncRoute(async (req, res) => {
-    const booking = await Booking.findOne({ _id: idSchema.parse(req.params.id), customerId: req.auth!.id });
+    const bookingId = idSchema.parse(req.params.id);
+    const booking = await Booking.findOneAndUpdate(
+      { _id: bookingId, customerId: req.auth!.id, status: { $nin: ["In Progress", "Completed", "Cancelled"] } },
+      {
+        $set: {
+          status: "Cancelled",
+          cancelledBy: req.auth!.id,
+          contactSharingAuthorized: false,
+          contactSharingAuthorizedBy: null,
+          contactSharingAuthorizedAt: null,
+        },
+      },
+      { new: true },
+    );
     if (!booking) {
-      res.status(404).json({ error: "Booking not found" });
-      return;
-    }
-    if (["Completed", "Cancelled"].includes(String(booking.get("status")))) {
+      if (!(await Booking.exists({ _id: bookingId, customerId: req.auth!.id }))) {
+        res.status(404).json({ error: "Booking not found" });
+        return;
+      }
       res.status(409).json({ error: "This booking can no longer be cancelled" });
       return;
     }
-    booking.set({
-      status: "Cancelled",
-      cancelledBy: req.auth!.id,
-      contactSharingAuthorized: false,
-      contactSharingAuthorizedBy: null,
-      contactSharingAuthorizedAt: null,
-    });
-    await booking.save();
     await notify(booking.get("customerId"), "Request cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Job cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     const admins = await User.find({ role: "admin", isActive: true }).distinct("_id");
@@ -381,22 +387,28 @@ bookingRouter.patch(
   allowRoles("provider"),
   asyncRoute(async (req, res) => {
     const input = z.object({ status: z.enum(["Accepted", "In Progress", "Completed"]) }).parse(req.body);
-    const booking = await Booking.findOne({ _id: idSchema.parse(req.params.id), providerId: req.auth!.id });
-    if (!booking) {
-      res.status(404).json({ error: "Assigned job not found" });
-      return;
-    }
-    const allowed: Record<string, string[]> = {
-      "Provider Assigned": ["Accepted"],
-      Accepted: ["In Progress"],
-      "In Progress": ["Completed"],
+    const previousStatus: Record<typeof input.status, string> = {
+      Accepted: "Provider Assigned",
+      "In Progress": "Accepted",
+      Completed: "In Progress",
     };
-    if (!allowed[String(booking.get("status"))]?.includes(input.status)) {
+    const bookingId = idSchema.parse(req.params.id);
+    const booking = await Booking.findOneAndUpdate(
+      { _id: bookingId, providerId: req.auth!.id, status: previousStatus[input.status] },
+      { $set: { status: input.status, ...(input.status === "Completed" ? { completedAt: new Date() } : {}) } },
+      { new: true },
+    );
+    if (!booking) {
+      if (!(await Booking.exists({ _id: bookingId, providerId: req.auth!.id }))) {
+        res.status(404).json({ error: "Assigned job not found" });
+        return;
+      }
       res.status(409).json({ error: "That job status transition is not allowed" });
       return;
     }
-    booking.set({ status: input.status, ...(input.status === "Completed" ? { completedAt: new Date() } : {}) });
-    await booking.save();
+    if (input.status === "In Progress") {
+      emitBookingStatusToCustomer(String(booking.get("customerId")), String(booking._id), input.status);
+    }
     await ProviderAssignment.updateOne({ bookingId: booking._id, providerId: req.auth!.id }, { status: input.status.toLowerCase() });
     if (input.status === "Completed") await ProviderProfile.updateOne({ userId: req.auth!.id }, { $inc: { completedJobs: 1 } });
     await notify(booking.get("customerId"), "Booking updated", `Request ${booking.get("bookingId")} is now ${input.status}.`, booking._id);

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { Alert, View } from "react-native";
-import { Avatar, Button, Card, Chip, Divider, ProgressBar, Switch, Text, TextInput, useTheme } from "react-native-paper";
+import { Alert, Linking, View } from "react-native";
+import { Avatar, Button, Card, Chip, Divider, List, ProgressBar, Switch, Text, useTheme } from "react-native-paper";
 import { Ionicons } from "@expo/vector-icons";
 import { NavigationProp, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useAuth } from "../context/AuthContext";
@@ -11,15 +11,13 @@ import { colors } from "../theme";
 import { TopHeader, ErrorBanner, styles } from "./shared";
 
 export function ProfileScreen() {
-  const { user, signOut, refreshUser } = useAuth();
+  const { user, signOut } = useAuth();
   const { mode, ready: themeReady, toggleMode } = useThemeMode();
   const theme = useTheme();
   const navigation = useNavigation<NavigationProp<Record<string, object | undefined>>>();
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
   const [appearanceError, setAppearanceError] = useState("");
   const loadProfile = useCallback(async () => {
     setLoadingProfile(true);
@@ -36,19 +34,6 @@ export function ProfileScreen() {
   useFocusEffect(useCallback(() => {
     void loadProfile();
   }, [loadProfile]));
-  async function updateProfile(values: Record<string, unknown>) {
-    setBusy(true);
-    setError("");
-    setSaved("");
-    try {
-      await api.patch("/auth/profile", values);
-      const response = await api.get("/auth/me");
-      setProfile(response.data.profile);
-      await refreshUser();
-      setSaved("Your profile has been updated.");
-    } catch (reason) { setError(errorMessage(reason)); }
-    finally { setBusy(false); }
-  }
   async function toggleAppearance() {
     setAppearanceError("");
     try {
@@ -58,13 +43,20 @@ export function ProfileScreen() {
       setAppearanceError("Could not save appearance preference. Please try again.");
     }
   }
+  async function openContactLink(url: string) {
+    try {
+      await Linking.openURL(url);
+    } catch (reason) {
+      console.error("Could not open contact link", reason);
+      Alert.alert("Could not open link", "Please check that a compatible app is installed and try again.");
+    }
+  }
   const roleLabel = user?.role === "provider" ? "Service provider" : "Customer";
   const initials = (user?.name || "Kaamzo").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const profileAddress = typeof profile?.address === "string" ? profile.address : "";
   const profileCity = typeof profile?.city === "string" ? profile.city : "";
   const profilePincode = typeof profile?.pincode === "string" ? profile.pincode : "";
   const profileSkills = Array.isArray(profile?.skills) ? (profile.skills as string[]).join(", ") : "";
-  const profileExperience = typeof profile?.experienceYears === "number" ? String(profile.experienceYears) : "0";
   const isAvailable = profile?.availability !== "unavailable";
   const provider = user?.role === "provider";
   const customer = user?.role === "customer";
@@ -129,24 +121,37 @@ export function ProfileScreen() {
         </Card.Content>
       </Card>
       {error ? <ErrorBanner message={error} retry={() => void loadProfile()} /> : null}
-      {saved ? <Text style={{ color: theme.dark ? "#86EFAC" : colors.success, marginHorizontal: 4, fontWeight: "600" }}>{saved}</Text> : null}
       {loadingProfile ? <LoadingState /> : (
-        <ProfileEditor
-          key={`${user?.name}-${user?.phone}-${JSON.stringify(profile)}`}
-          name={user?.name || ""}
-          phone={user?.phone || ""}
-          address={profileAddress}
-          city={profileCity}
-          pincode={profilePincode}
-          provider={provider}
-          customer={customer}
-          skills={profileSkills}
-          experience={profileExperience}
-          available={isAvailable}
-          busy={busy}
-          onSave={updateProfile}
-        />
+        <Card style={styles.formCard} onPress={() => navigation.navigate("PersonalDetails")}>
+          <Card.Content style={styles.profileQuickContent}>
+            <Ionicons name="person-outline" size={22} color={colors.primary} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text variant="labelLarge">Personal details</Text>
+              <Text style={styles.mutedSmall}>Edit your name, contact, and account details</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#98A2B3" />
+          </Card.Content>
+        </Card>
       )}
+      {quickActions.length ? (
+        <View style={{ gap: 8 }}>
+          <Text variant="titleMedium" style={shared.heading}>Quick access</Text>
+          <Card style={styles.formCard}>
+            <Card.Content style={{ paddingVertical: 0 }}>
+              {quickActions.map((action, index) => (
+                <View key={action.route}>
+                  <ContactAction
+                    title={action.title}
+                    icon={action.icon}
+                    onPress={() => navigation.navigate(action.route)}
+                  />
+                  {index < quickActions.length - 1 ? <Divider /> : null}
+                </View>
+              ))}
+            </Card.Content>
+          </Card>
+        </View>
+      ) : null}
       <Card style={styles.profileStatusCard}>
         <Card.Content style={styles.appearanceContent}>
           <View style={styles.appearanceIcon}>
@@ -160,22 +165,46 @@ export function ProfileScreen() {
         </Card.Content>
       </Card>
       {appearanceError ? <Text style={{ color: theme.colors.error }}>{appearanceError}</Text> : null}
-      {quickActions.length ? (
-        <>
-          <Text variant="titleMedium" style={shared.heading}>Quick access</Text>
-          <View style={styles.profileQuickGrid}>
-            {quickActions.map((action) => (
-              <Card key={action.route} style={styles.profileQuickCard} onPress={() => navigation.navigate(action.route)}>
-                <Card.Content style={styles.profileQuickContent}>
-                  <Ionicons name={action.icon} size={22} color={colors.primary} />
-                  <Text variant="labelLarge" style={{ flex: 1 }}>{action.title}</Text>
-                  <Ionicons name="chevron-forward" size={18} color="#98A2B3" />
-                </Card.Content>
-              </Card>
-            ))}
-          </View>
-        </>
-      ) : null}
+      <View style={{ gap: 8 }}>
+        <Text variant="titleMedium" style={shared.heading}>About & Support</Text>
+        <Card style={styles.formCard}>
+          <Card.Content style={{ gap: 8 }}>
+            <Text variant="titleSmall" style={{ fontWeight: "700" }}>About Us</Text>
+            <Text style={styles.body}>Kaamzo connects customers with home-service providers. Customers can request services and track bookings, while providers manage their assigned jobs.</Text>
+            <Divider />
+            <Text variant="titleSmall" style={{ fontWeight: "700" }}>Help & Contact</Text>
+            <View>
+              <ContactAction
+                title="Email us"
+                detail="manishkumardphs9090@gmail.com"
+                icon="mail-outline"
+                onPress={() => void openContactLink("mailto:manishkumardphs9090@gmail.com")}
+              />
+              <Divider />
+              <ContactAction
+                title="Call us"
+                detail="9304248307"
+                icon="call-outline"
+                onPress={() => void openContactLink("tel:9304248307")}
+              />
+              <Divider />
+              <ContactAction
+                title="WhatsApp"
+                detail="7979711320"
+                icon="logo-whatsapp"
+                onPress={() => void openContactLink("https://wa.me/917979711320")}
+              />
+              <Divider />
+              <ContactAction
+                title="Instagram"
+                detail="@manishflipper143"
+                icon="logo-instagram"
+                onPress={() => void openContactLink("https://www.instagram.com/manishflipper143?knvt=MTQwaXVyYXpndnlmcg==")}
+              />
+            </View>
+          </Card.Content>
+        </Card>
+      </View>
       <Card style={styles.profileSignOutCard}>
         <Card.Content style={styles.between}>
           <View style={{ flex: 1, gap: 3 }}>
@@ -192,56 +221,20 @@ export function ProfileScreen() {
   );
 }
 
-function ProfileEditor({ name, phone, address, city, pincode, provider, customer, skills, experience, available, busy, onSave }: {
-  name: string; phone: string; address: string; city: string; pincode: string; provider: boolean; customer: boolean;
-  skills: string; experience: string; available: boolean; busy: boolean; onSave: (values: Record<string, unknown>) => Promise<void>;
+function ContactAction({ title, detail, icon, onPress }: {
+  title: string;
+  detail?: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
 }) {
-  const [nameValue, setNameValue] = useState(name);
-  const [phoneValue, setPhoneValue] = useState(phone);
-  const [addressValue, setAddressValue] = useState(address);
-  const [cityValue, setCityValue] = useState(city);
-  const [pincodeValue, setPincodeValue] = useState(pincode);
-  const [skillsValue, setSkillsValue] = useState(skills);
-  const [experienceValue, setExperienceValue] = useState(experience);
-  const [availableValue, setAvailableValue] = useState(available);
   return (
-    <Card style={styles.formCard}>
-      <Card.Content style={{ gap: 12 }}>
-        <Text variant="titleMedium" style={{ fontWeight: "700" }}>Personal details</Text>
-        <TextInput mode="outlined" label="Full name" value={nameValue} onChangeText={setNameValue} />
-        <TextInput mode="outlined" label="Mobile number" value={phoneValue} onChangeText={setPhoneValue} keyboardType="phone-pad" />
-        {provider || customer ? <>
-          <Divider />
-          <Text variant="titleSmall" style={{ fontWeight: "700" }}>{provider ? "Service details" : "Home address"}</Text>
-          <TextInput mode="outlined" label="Address" value={addressValue} onChangeText={setAddressValue} />
-          {customer ? <TextInput mode="outlined" label="City" value={cityValue} onChangeText={setCityValue} /> : null}
-          <TextInput mode="outlined" label="Pincode" value={pincodeValue} onChangeText={setPincodeValue} />
-        </> : null}
-        {provider ? <>
-          <TextInput mode="outlined" label="Skills (comma separated)" value={skillsValue} onChangeText={setSkillsValue} />
-          <TextInput mode="outlined" label="Years of experience" value={experienceValue} onChangeText={setExperienceValue} keyboardType="number-pad" />
-          <View style={styles.between}><Text>Available for assignments</Text><Switch value={availableValue} onValueChange={setAvailableValue} /></View>
-        </> : null}
-        <Button
-          mode="contained"
-          icon="content-save-outline"
-          loading={busy}
-          disabled={busy || nameValue.trim().length < 2 || phoneValue.trim().length < 7}
-          onPress={() => void onSave({
-            name: nameValue.trim(),
-            phone: phoneValue.trim(),
-            ...(provider || customer ? { address: addressValue.trim(), pincode: pincodeValue.trim() } : {}),
-            ...(customer ? { city: cityValue.trim() } : {}),
-            ...(provider ? {
-              skills: skillsValue.split(",").map((skill) => skill.trim()).filter(Boolean),
-              experienceYears: Number(experienceValue),
-              availability: availableValue ? "available" : "unavailable",
-            } : {}),
-          })}
-        >
-          Save changes
-        </Button>
-      </Card.Content>
-    </Card>
+    <List.Item
+      title={title}
+      description={detail}
+      onPress={onPress}
+      style={{ paddingHorizontal: 0 }}
+      left={() => <Ionicons name={icon} size={22} color={colors.primary} style={{ marginHorizontal: 12, alignSelf: "center" }} />}
+      right={() => <Ionicons name="chevron-forward" size={18} color="#98A2B3" style={{ alignSelf: "center" }} />}
+    />
   );
 }

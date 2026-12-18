@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Image, KeyboardAvoidingView, Linking, Platform, StyleSheet, View } from "react-native";
+import { Image, Linking, StyleSheet, View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
 import { Button, Card, SegmentedButtons, Text, TextInput, useTheme } from "react-native-paper";
 import { useAuth } from "../context/AuthContext";
@@ -32,6 +32,7 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const { control, handleSubmit, reset, getValues } = useForm<AuthValues>({ defaultValues: emptyValues });
 
   useEffect(() => {
@@ -115,7 +116,14 @@ export function AuthScreen() {
           value={typeof input.value === "string" ? input.value : ""}
           onChangeText={input.onChange}
           onBlur={input.onBlur}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={secureTextEntry && !showPassword}
+          right={secureTextEntry ? (
+            <TextInput.Icon
+              icon={showPassword ? "eye-off" : "eye"}
+              onPress={() => setShowPassword((visible) => !visible)}
+              accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            />
+          ) : undefined}
           autoCapitalize={name === "email" ? "none" : "sentences"}
           keyboardType={name === "email" ? "email-address" : name === "phone" || name === "pincode" ? "phone-pad" : "default"}
           error={Boolean(fieldState.error)}
@@ -125,8 +133,7 @@ export function AuthScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Page>
+    <Page>
         <View style={styles.brand}>
           <Image
             source={require("../../assets/kaamzo-logo.png")}
@@ -193,15 +200,14 @@ export function AuthScreen() {
             {mode === "login" ? <Button onPress={forgotPassword}>Forgot password?</Button> : null}
           </Card.Content>
         </Card>
-      </Page>
-    </KeyboardAvoidingView>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
   brand: { alignItems: "center", paddingVertical: 8 },
   logoImage: { width: 176, height: 176 },
-  card: { borderRadius: 24, elevation: 3, shadowColor: "#172B4D", shadowOpacity: 0.06, shadowOffset: { width: 0, height: 5 }, shadowRadius: 14 },
+  card: { borderRadius: 20, elevation: 3, shadowColor: "#172B4D", shadowOpacity: 0.06, shadowOffset: { width: 0, height: 5 }, shadowRadius: 14 },
   welcome: { gap: 4 },
   title: { fontWeight: "800" },
   subtitle: { lineHeight: 20 },

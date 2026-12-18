@@ -6,6 +6,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "./src/context/AuthContext";
+import { AppRefreshProvider, useAppRefresh } from "./src/context/AppRefreshContext";
 import { ThemeModeProvider, useThemeMode } from "./src/context/ThemeModeContext";
 import { AdminAuthScreen } from "./src/screens/AdminAuthScreen";
 import { AdminCategoriesScreen } from "./src/screens/AdminCategoriesScreen";
@@ -63,6 +64,7 @@ function AdminTabs() {
 
 function RootNavigation() {
   const { user, loading } = useAuth();
+  const { refreshNonce } = useAppRefresh();
   const paperTheme = useTheme();
   if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" />;
   const baseNavigationTheme = paperTheme.dark ? NavigationDarkTheme : NavigationDefaultTheme;
@@ -79,7 +81,7 @@ function RootNavigation() {
     },
   };
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer key={refreshNonce} theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user
           ? <>
@@ -100,10 +102,12 @@ function AppContent() {
   const { mode, ready } = useThemeMode();
   return (
     <PaperProvider theme={mode === "dark" ? darkTheme : appTheme}>
-      <AuthProvider>
-        <StatusBar style={mode === "dark" ? "light" : "dark"} />
-        {ready ? <RootNavigation /> : <ActivityIndicator style={{ flex: 1 }} />}
-      </AuthProvider>
+      <AppRefreshProvider>
+        <AuthProvider>
+          <StatusBar style={mode === "dark" ? "light" : "dark"} />
+          {ready ? <RootNavigation /> : <ActivityIndicator style={{ flex: 1 }} />}
+        </AuthProvider>
+      </AppRefreshProvider>
     </PaperProvider>
   );
 }

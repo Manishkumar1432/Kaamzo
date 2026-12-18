@@ -8,6 +8,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "package": "com.kaamzo.homeservices"
     },
     "plugins": [

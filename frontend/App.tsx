@@ -5,6 +5,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider, useAuth, UserRole } from "./src/context/AuthContext";
 import { ThemeModeProvider, useThemeMode } from "./src/context/ThemeModeContext";
 import { AuthScreen } from "./src/screens/AuthScreen";
@@ -13,6 +14,7 @@ import { BookingsScreen } from "./src/screens/BookingsScreen";
 import { CustomerHomeScreen } from "./src/screens/CustomerHomeScreen";
 import { MessagesScreen } from "./src/screens/MessagesScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
+import { PersonalDetailsScreen } from "./src/screens/PersonalDetailsScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ProviderHomeScreen } from "./src/screens/ProviderHomeScreen";
 import { ProviderJobsScreen } from "./src/screens/ProviderJobsScreen";
@@ -32,6 +34,7 @@ const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 function RoleTabs({ role }: { role: UserRole }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const tabs = role === "customer"
     ? [
       { name: "Home", component: CustomerHomeScreen, title: "Home" },
@@ -55,12 +58,12 @@ function RoleTabs({ role }: { role: UserRole }) {
       tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
       tabBarItemStyle: { borderRadius: 14, marginHorizontal: 2 },
       tabBarStyle: {
-        height: 64,
+        height: 64 + insets.bottom,
         marginTop: 12,
-        marginBottom: 49,
+        marginBottom: 0,
         marginHorizontal: 10,
         paddingTop: 6,
-        paddingBottom: 3,
+        paddingBottom: Math.max(insets.bottom, 3),
         borderTopWidth: 0,
         borderRadius: 18,
         backgroundColor: theme.colors.surface,
@@ -100,7 +103,10 @@ function RootNavigation() {
     <NavigationContainer theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user
-          ? <Stack.Screen name="Workspace">{() => <RoleTabs role={user.role} />}</Stack.Screen>
+          ? <>
+            <Stack.Screen name="Workspace">{() => <RoleTabs role={user.role} />}</Stack.Screen>
+            <Stack.Screen name="PersonalDetails" component={PersonalDetailsScreen} />
+          </>
           : <Stack.Screen name="Auth" component={AuthScreen} />}
       </Stack.Navigator>
     </NavigationContainer>
@@ -120,5 +126,5 @@ function AppContent() {
 }
 
 export default function App() {
-  return <ThemeModeProvider><AppContent /></ThemeModeProvider>;
+  return <SafeAreaProvider><ThemeModeProvider><AppContent /></ThemeModeProvider></SafeAreaProvider>;
 }

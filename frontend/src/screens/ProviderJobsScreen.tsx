@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { Button, Card, Chip, Text } from "react-native-paper";
+import { useFocusEffect } from "@react-navigation/native";
 import api, { errorMessage } from "../services/api";
 import { EmptyState, LoadingState, Page } from "../components/Screen";
 import type { Booking } from "./screenTypes";
@@ -9,6 +10,8 @@ import { useRequest, TopHeader, ErrorBanner, styles } from "./shared";
 export function ProviderJobsScreen() {
   const result = useRequest<{ verificationStatus: string; availability: string; jobs: Booking[] }>("/bookings/provider/jobs");
   const [error, setError] = useState("");
+  useFocusEffect(useCallback(() => { void result.reload(true); }, [result.reload]));
+
   async function update(booking: Booking, status: string) {
     try {
       await api.patch(`/bookings/provider/jobs/${booking.id}/status`, { status });
@@ -20,6 +23,7 @@ export function ProviderJobsScreen() {
   return (
     <Page>
       <TopHeader eyebrow="Provider workspace" title="Your jobs" detail={data?.verificationStatus === "verified" ? "Admin-assigned jobs, coordinated through Kaamzo." : "Your provider profile is awaiting admin verification."} />
+      <Button compact icon="refresh" loading={result.refreshing} onPress={() => void result.reload(true)}>Refresh jobs</Button>
       <ErrorBanner message={error || result.error} retry={() => void result.reload(true)} />
       {data?.verificationStatus !== "verified" ? <EmptyState title="Verification in progress" body="You will receive job assignments after the admin team verifies your profile." /> : null}
       {data?.jobs?.length ? data.jobs.map((booking) => (

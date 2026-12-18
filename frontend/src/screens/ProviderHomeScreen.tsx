@@ -1,7 +1,8 @@
+import { useCallback } from "react";
 import { View } from "react-native";
 import { Button, Card, Chip, Text, useTheme } from "react-native-paper";
 import { Ionicons } from "@expo/vector-icons";
-import { NavigationProp, useNavigation } from "@react-navigation/native";
+import { NavigationProp, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useAuth } from "../context/AuthContext";
 import { EmptyState, LoadingState, Page, styles as shared } from "../components/Screen";
 import { colors } from "../theme";
@@ -13,6 +14,7 @@ export function ProviderHomeScreen() {
   const theme = useTheme();
   const navigation = useNavigation<NavigationProp<Record<string, object | undefined>>>();
   const jobs = useRequest<{ verificationStatus: string; availability: string; jobs: Booking[] }>("/bookings/provider/jobs");
+  useFocusEffect(useCallback(() => { void jobs.reload(true); }, [jobs.reload]));
   const jobList = jobs.data?.jobs || [];
   const activeJobs = jobList.filter((job) => ["Accepted", "In Progress"].includes(job.status));
   const newAssignments = jobList.filter((job) => job.status === "Provider Assigned");

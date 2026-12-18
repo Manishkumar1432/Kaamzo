@@ -55,6 +55,7 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
   const [sharing, setSharing] = useState(Boolean(booking.contactSharingAuthorized));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const pendingStatus = ["Pending", "Under Review"].includes(status);
 
   async function cancelBooking() {
     try {
@@ -105,7 +106,13 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
             <Text variant="labelMedium" style={styles.eyebrow}>{booking.bookingId}</Text>
             <Text variant="titleMedium" style={{ fontWeight: "700" }}>{booking.category?.name || "Home service"}</Text>
           </View>
-          <Chip compact style={[styles.statusChip, { backgroundColor: theme.colors.primaryContainer }]} textStyle={{ color: theme.colors.onPrimaryContainer }}>{status}</Chip>
+          <Chip
+            compact
+            style={[styles.statusChip, { backgroundColor: pendingStatus ? (theme.dark ? "#4A3715" : "#FFF4DB") : theme.colors.primaryContainer }]}
+            textStyle={{ color: pendingStatus ? (theme.dark ? "#FDE68A" : "#6B4E00") : theme.colors.onPrimaryContainer }}
+          >
+            {status}
+          </Chip>
         </View>
         <Text numberOfLines={expanded ? 5 : 2} style={styles.body}>{booking.description}</Text>
         <Text style={styles.mutedSmall}>⌖ {booking.city} · {booking.pincode}</Text>
