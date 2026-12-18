@@ -99,6 +99,14 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                 <Button compact mode={satisfied === true ? "contained" : "outlined"} onPress={() => setSatisfied(true)}>Satisfied</Button>
                 <Button compact mode={satisfied === false ? "contained" : "outlined"} onPress={() => setSatisfied(false)}>Not satisfied</Button>
               </View>
+              {satisfied === true ? (
+                <Image
+                  source={require("../../assets/feedback-payment-qr.jpeg")}
+                  style={styles.feedbackQr}
+                  resizeMode="contain"
+                  accessibilityLabel="PhonePe payment QR code"
+                />
+              ) : null}
               <Text variant="titleSmall">Rate the service</Text>
               <View style={styles.inline}>
                 {[1, 2, 3, 4, 5].map((value) => (
@@ -172,6 +180,7 @@ export const styles = StyleSheet.create({
   metric: { width: "48%", borderRadius: 14, elevation: 1 },
   metricValue: { color: colors.primary, fontWeight: "800" },
   bookingImage: { width: "100%", height: 160, borderRadius: 14 },
+  feedbackQr: { width: "100%", aspectRatio: 720 / 1280, alignSelf: "center" },
   messageBubble: { alignSelf: "flex-start", maxWidth: "90%", borderRadius: 14, padding: 12, gap: 5 },
   unreadCard: { borderWidth: 1, borderColor: colors.blueBorder },
 });
