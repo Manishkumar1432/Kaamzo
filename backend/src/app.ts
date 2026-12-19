@@ -1,4 +1,5 @@
 import express from "express";
+import path from "node:path";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -9,6 +10,9 @@ export function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.use(helmet());
+  const appMaterials = path.resolve(__dirname, "../../App_Marerial");
+  app.use("/App_Marerial", express.static(appMaterials));
+  app.use("/privacy-policy", express.static(path.join(appMaterials, "privicy_policy")));
   const origins = (process.env.CLIENT_ORIGIN || "*").split(",").map((origin) => origin.trim());
   app.use(cors({ origin: origins.includes("*") ? true : origins }));
   app.use(express.json({ limit: "1mb" }));
