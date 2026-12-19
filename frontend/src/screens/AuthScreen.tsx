@@ -40,7 +40,7 @@ export function AuthScreen() {
   }, []);
   useEffect(() => {
     const acceptResetLink = (url: string | null | undefined) => {
-      if (!url || !url.startsWith("kaamzo://reset-password")) return;
+      if (!url || !url.startsWith("aiomitra://reset-password")) return;
       const token = new URL(url).searchParams.get("token");
       if (token) {
         setMode("reset");

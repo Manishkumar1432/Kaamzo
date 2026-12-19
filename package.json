@@ -1,5 +1,5 @@
 {
-  "name": "kaamzo-home-services",
+  "name": "aiomitra-home-services",
   "private": true,
   "workspaces": [
     "backend",
@@ -12,8 +12,8 @@
     "start:api": "npm run start -w backend",
     "dev:mobile": "npm run start -w frontend",
     "typecheck:mobile": "npm run typecheck -w frontend",
-    "dev:admin": "npm run start -w @kaamzo/admin",
-    "typecheck:admin": "npm run typecheck -w @kaamzo/admin"
+    "dev:admin": "npm run start -w @aiomitra/admin",
+    "typecheck:admin": "npm run typecheck -w @aiomitra/admin"
   },
   "overrides": {
     "minimatch": "^11.0.10"

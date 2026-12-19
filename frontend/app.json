@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Kaamzo",
-    "slug": "kaamzo-home-services",
-    "scheme": "kaamzo",
+    "name": "AioMitra",
+    "slug": "aiomitra-home-services",
+    "scheme": "aiomitra",
     "version": "1.0.0",
     "icon": "./assets/kaamzo-logo.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "softwareKeyboardLayoutMode": "resize",
-      "package": "com.kaamzo.homeservices"
+      "package": "com.aiomitra.homeservices"
     },
     "plugins": [
       "expo-secure-store",

@@ -1,5 +1,5 @@
 {
-  "name": "@kaamzo/api",
+  "name": "@aiomitra/api",
   "version": "1.0.0",
   "private": true,
   "main": "dist/server.js",
