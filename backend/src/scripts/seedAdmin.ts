@@ -1,6 +1,7 @@
 import "../config/env";
 import { connectDatabase } from "../config/database";
-import { User } from "../models";
+import { AdminAccount, User } from "../models";
+import { copyLegacyAdminAccounts } from "../services/adminMigration";
 
 async function main(): Promise<void> {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -9,13 +10,20 @@ async function main(): Promise<void> {
     throw new Error("Set ADMIN_EMAIL and an ADMIN_PASSWORD of at least 12 characters");
   }
   await connectDatabase();
-  const existing = await User.findOne({ email });
-  if (existing) throw new Error("An account already uses ADMIN_EMAIL");
-  const user = new User({ email, passwordHash: "pending", name: "Administrator", phone: "0000000000", role: "admin" });
-  await user.setPassword(password);
-  await user.save();
-  console.log(`Created admin account: ${email}`);
-  await User.db.close();
+  try {
+    await copyLegacyAdminAccounts();
+    const [existingAdmin, existingUser] = await Promise.all([
+      AdminAccount.findOne({ email }),
+      User.findOne({ email }),
+    ]);
+    if (existingAdmin || existingUser) throw new Error("ADMIN_EMAIL is already in use");
+    const admin = new AdminAccount({ email, passwordHash: "pending", name: "Administrator", phone: "0000000000" });
+    await admin.setPassword(password);
+    await admin.save();
+    console.log("Created admin account in the AdminAccounts collection.");
+  } finally {
+    await AdminAccount.db.close();
+  }
 }
 
 main().catch((error: unknown) => {

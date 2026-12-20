@@ -136,10 +136,10 @@ export function AuthScreen() {
     <Page>
         <View style={styles.brand}>
           <Image
-            source={require("../../assets/kaamzo-logo.png")}
+            source={require("../../assets/aiomitra-logo.png")}
             style={styles.logoImage}
             resizeMode="contain"
-            accessibilityLabel="Kaamzo Home Services"
+            accessibilityLabel="AioMitra"
           />
         </View>
         <Card style={styles.card}>

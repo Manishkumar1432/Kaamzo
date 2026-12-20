@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
+    "migrate:admins": "tsx src/scripts/migrateAdmins.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { v2 as cloudinary } from "cloudinary";
 import { z } from "zod";
 import {
+  AdminAccount,
   Booking,
   BookingStatus,
   BOOKING_STATUSES,
@@ -46,8 +47,8 @@ async function notify(userId: unknown, title: string, body: string, bookingId?: 
   await Notification.create({ userId, title, body, bookingId: bookingId || null });
 }
 
-function userView(user: any): Record<string, unknown> {
-  return { id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role };
+function userView(user: any, role?: Role): Record<string, unknown> {
+  return { id: user._id, name: user.name, email: user.email, phone: user.phone, role: role || user.role };
 }
 
 async function bookingView(booking: any, viewerRole: Role): Promise<Record<string, unknown>> {
@@ -69,6 +70,12 @@ async function bookingView(booking: any, viewerRole: Role): Promise<Record<strin
   if (viewerRole === "customer" || viewerRole === "admin") {
     output.customerSatisfied = booking.customerSatisfied ?? null;
     output.customerRating = booking.customerRating ?? null;
+    output.customerReview = booking.customerReview || "";
+    output.feedbackSubmittedAt = booking.feedbackSubmittedAt || null;
+  }
+  if (viewerRole === "provider") {
+    output.customerRating = booking.customerRating ?? null;
+    output.customerReview = booking.customerReview || "";
     output.feedbackSubmittedAt = booking.feedbackSubmittedAt || null;
   }
   if (viewerRole === "admin") {
@@ -111,6 +118,10 @@ authRouter.post(
       skills: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
       experienceYears: z.number().int().min(0).max(60).optional(),
     }).parse(req.body);
+    if (await AdminAccount.exists({ email: input.email.toLowerCase() })) {
+      res.status(409).json({ error: "An account already uses this email" });
+      return;
+    }
     if (input.role === "provider" && (!input.address || !input.pincode || !input.categoryIds?.length)) {
       res.status(400).json({ error: "Providers must supply an address, pincode, and at least one service category" });
       return;
@@ -151,7 +162,10 @@ authRouter.post(
   "/login",
   asyncRoute(async (req, res) => {
     const input = z.object({ email: z.string().trim().email(), password: z.string().min(1).max(128) }).parse(req.body);
-    const user = await User.findOne({ email: input.email.toLowerCase() }).select("+passwordHash");
+    const user = await User.findOne({
+      email: input.email.toLowerCase(),
+      role: { $in: ["customer", "provider"] },
+    }).select("+passwordHash");
     if (!user || !(await (user as any).verifyPassword(input.password))) {
       res.status(401).json({ error: "Email or password is incorrect" });
       return;
@@ -165,6 +179,23 @@ authRouter.post(
 );
 
 authRouter.post(
+  "/admin/login",
+  asyncRoute(async (req, res) => {
+    const input = z.object({ email: z.string().trim().email(), password: z.string().min(1).max(128) }).parse(req.body);
+    const admin = await AdminAccount.findOne({ email: input.email.toLowerCase() }).select("+passwordHash");
+    if (!admin || !(await (admin as any).verifyPassword(input.password))) {
+      res.status(401).json({ error: "Email or password is incorrect" });
+      return;
+    }
+    if (!admin.get("isActive")) {
+      res.status(403).json({ error: "This account has been disabled" });
+      return;
+    }
+    res.json({ token: tokenFor(String(admin._id), "admin"), user: userView(admin, "admin") });
+  }),
+);
+
+authRouter.post(
   "/forgot-password",
   asyncRoute(async (req, res) => {
     const { email } = z.object({ email: z.string().trim().email() }).parse(req.body);
@@ -172,7 +203,8 @@ authRouter.post(
       res.status(503).json({ error: "Password reset email is not configured" });
       return;
     }
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.toLowerCase();
+    const user = await AdminAccount.findOne({ email: normalizedEmail }) || await User.findOne({ email: normalizedEmail });
     if (user) {
       const token = (user as any).createPasswordReset();
       await user.save();
@@ -196,7 +228,10 @@ authRouter.post(
   asyncRoute(async (req, res) => {
     const input = z.object({ token: z.string().min(32).max(128), password: z.string().min(10).max(128) }).parse(req.body);
     const tokenHash = createHash("sha256").update(input.token).digest("hex");
-    const user = await User.findOne({ resetTokenHash: tokenHash, resetTokenExpiresAt: { $gt: new Date() } }).select("+resetTokenHash +resetTokenExpiresAt");
+    const user = await AdminAccount.findOne({ resetTokenHash: tokenHash, resetTokenExpiresAt: { $gt: new Date() } })
+      .select("+resetTokenHash +resetTokenExpiresAt")
+      || await User.findOne({ resetTokenHash: tokenHash, resetTokenExpiresAt: { $gt: new Date() } })
+        .select("+resetTokenHash +resetTokenExpiresAt");
     if (!user) {
       res.status(400).json({ error: "Reset token is invalid or expired" });
       return;
@@ -214,7 +249,9 @@ authRouter.get(
   requireAuth,
   activeAccount,
   asyncRoute(async (req, res) => {
-    const user = await User.findById(req.auth!.id).select("-passwordHash");
+    const user = req.auth!.role === "admin"
+      ? await AdminAccount.findById(req.auth!.id).select("-passwordHash")
+      : await User.findById(req.auth!.id).select("-passwordHash");
     if (!user) {
       res.status(404).json({ error: "Account not found" });
       return;
@@ -224,7 +261,7 @@ authRouter.get(
       : req.auth!.role === "provider"
         ? await ProviderProfile.findOne({ userId: user._id }).populate("categoryIds", "name icon")
         : null;
-    res.json({ user: userView(user), profile });
+    res.json({ user: userView(user, req.auth!.role), profile });
   }),
 );
 
@@ -245,12 +282,13 @@ authRouter.patch(
       availability: z.enum(["available", "unavailable"]).optional(),
     }).parse(req.body);
     const { name, phone, ...profileInput } = input;
-    const user = await User.findByIdAndUpdate(req.auth!.id, { ...(name ? { name } : {}), ...(phone ? { phone } : {}) }, { new: true });
+    const AccountModel = req.auth!.role === "admin" ? AdminAccount : User;
+    const user = await AccountModel.findByIdAndUpdate(req.auth!.id, { ...(name ? { name } : {}), ...(phone ? { phone } : {}) }, { new: true });
     const profileModel = req.auth!.role === "provider" ? ProviderProfile : req.auth!.role === "customer" ? CustomerProfile : null;
     const profile = profileModel && Object.keys(profileInput).length
       ? await profileModel.findOneAndUpdate({ userId: req.auth!.id }, profileInput, { new: true })
       : null;
-    res.json({ user: user ? userView(user) : null, profile });
+    res.json({ user: user ? userView(user, req.auth!.role) : null, profile });
   }),
 );
 
@@ -298,7 +336,7 @@ bookingRouter.post(
       customerId: req.auth!.id,
     });
     await notify(req.auth!.id, "Request received", `Your service request ${booking.bookingId} is pending review.`, booking._id);
-    const adminIds = await User.find({ role: "admin", isActive: true }).distinct("_id");
+    const adminIds = await AdminAccount.find({ isActive: true }).distinct("_id");
     await Notification.insertMany(adminIds.map((userId) => ({
       userId, title: "New service request", body: `Request ${booking.bookingId} needs review.`, bookingId: booking._id,
     })));
@@ -363,7 +401,7 @@ bookingRouter.post(
     }
     await notify(booking.get("customerId"), "Request cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Job cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
-    const admins = await User.find({ role: "admin", isActive: true }).distinct("_id");
+    const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
     await Notification.insertMany(admins.map((userId) => ({
       userId, title: "Request cancelled", body: `Request ${booking.get("bookingId")} was cancelled.`, bookingId: booking._id,
     })));
@@ -377,6 +415,7 @@ bookingRouter.post(
     const input = z.object({
       satisfied: z.boolean(),
       rating: z.number().int().min(1).max(5),
+      review: z.string().trim().max(1000).optional(),
     }).parse(req.body);
     const bookingId = idSchema.parse(req.params.id);
     const booking = await Booking.findOneAndUpdate(
@@ -390,6 +429,7 @@ bookingRouter.post(
         $set: {
           customerSatisfied: input.satisfied,
           customerRating: input.rating,
+          customerReview: input.review || "",
           feedbackSubmittedAt: new Date(),
         },
       },
@@ -408,7 +448,7 @@ bookingRouter.post(
       res.status(409).json({ error: "Feedback has already been submitted for this request" });
       return;
     }
-    const admins = await User.find({ role: "admin", isActive: true }).distinct("_id");
+    const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
     const satisfaction = input.satisfied ? "Satisfied" : "Not satisfied";
     await Notification.insertMany(admins.map((userId) => ({
       userId,
@@ -428,10 +468,17 @@ bookingRouter.get(
       res.status(404).json({ error: "Provider profile not found" });
       return;
     }
-    const jobs = await Booking.find({ providerId: req.auth!.id }).sort({ updatedAt: -1 }).limit(100);
+    const [jobs, ratingSummary] = await Promise.all([
+      Booking.find({ providerId: req.auth!.id }).sort({ updatedAt: -1 }).limit(100),
+      Booking.aggregate([
+        { $match: { providerId: profile.get("userId"), customerRating: { $gte: 1, $lte: 5 } } },
+        { $group: { _id: null, average: { $avg: "$customerRating" }, count: { $sum: 1 } } },
+      ]),
+    ]);
     res.json({
       verificationStatus: profile.get("verificationStatus"),
       availability: profile.get("availability"),
+      rating: { average: ratingSummary[0]?.average ?? null, count: ratingSummary[0]?.count ?? 0 },
       jobs: await Promise.all(jobs.map((booking) => bookingView(booking, "provider"))),
     });
   }),
@@ -496,7 +543,7 @@ adminRouter.get(
   asyncRoute(async (req, res) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const users = await User.find({ role: "customer" }).sort({ createdAt: -1 }).skip((page - 1) * 50).limit(50).select("name email phone role createdAt isActive");
-    res.json(users.map(userView));
+    res.json(users.map((user) => userView(user)));
   }),
 );
 adminRouter.get(
@@ -842,9 +889,39 @@ notificationsRouter.patch(
   }),
 );
 
-paymentsRouter.use(requireAuth, activeAccount, allowRoles("customer"));
+paymentsRouter.use(requireAuth, activeAccount);
+paymentsRouter.get(
+  "/provider/summary",
+  allowRoles("provider"),
+  asyncRoute(async (req, res) => {
+    const bookingIds = await Booking.distinct("_id", { providerId: req.auth!.id });
+    const payments = bookingIds.length
+      ? await Payment.find({ bookingId: { $in: bookingIds } }).select("amount currency status")
+      : [];
+    type CurrencyTotals = { currency: string; paidAmount: number; pendingAmount: number; paidCount: number; pendingCount: number };
+    const totals = new Map<string, CurrencyTotals>();
+    for (const payment of payments) {
+      const status = payment.get("status");
+      if (status !== "paid" && status !== "pending") continue;
+      const currency = String(payment.get("currency") || "INR");
+      const amount = Number(payment.get("amount"));
+      if (!Number.isFinite(amount) || amount < 0) throw new Error("Stored payment amount is invalid");
+      const current = totals.get(currency) || { currency, paidAmount: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0 };
+      if (status === "paid") {
+        current.paidAmount += amount;
+        current.paidCount += 1;
+      } else {
+        current.pendingAmount += amount;
+        current.pendingCount += 1;
+      }
+      totals.set(currency, current);
+    }
+    res.json({ totals: [...totals.values()] });
+  }),
+);
 paymentsRouter.get(
   "/",
+  allowRoles("customer"),
   asyncRoute(async (req, res) => {
     res.json(await Payment.find({ customerId: req.auth!.id }).populate("bookingId", "bookingId status").sort({ createdAt: -1 }));
   }),

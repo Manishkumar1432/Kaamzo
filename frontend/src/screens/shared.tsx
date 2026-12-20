@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Image, StyleSheet, View } from "react-native";
-import { Button, Card, Chip, Text, useTheme } from "react-native-paper";
+import { Button, Card, Chip, Text, TextInput, useTheme } from "react-native-paper";
 import api, { errorMessage } from "../services/api";
 import { styles as shared } from "../components/Screen";
 import { colors } from "../theme";
@@ -51,6 +51,7 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
   const [error, setError] = useState("");
   const [satisfied, setSatisfied] = useState<boolean | null>(null);
   const [rating, setRating] = useState(0);
+  const [review, setReview] = useState("");
   const [savingFeedback, setSavingFeedback] = useState(false);
 
   async function cancelBooking() {
@@ -65,7 +66,7 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
     setSavingFeedback(true);
     setError("");
     try {
-      await api.post(`/bookings/${booking.id}/feedback`, { satisfied, rating });
+      await api.post(`/bookings/${booking.id}/feedback`, { satisfied, rating, review: review.trim() });
       onChanged?.();
     } catch (requestError) { setError(errorMessage(requestError)); }
     finally { setSavingFeedback(false); }
@@ -91,6 +92,7 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
             <View style={{ gap: 4 }}>
               <Text variant="titleSmall">Your feedback</Text>
               <Text style={styles.body}>{booking.customerSatisfied ? "Satisfied" : "Not satisfied"} · {"★".repeat(booking.customerRating || 0)}{"☆".repeat(5 - (booking.customerRating || 0))}</Text>
+              {booking.customerReview ? <Text style={styles.body}>{booking.customerReview}</Text> : null}
             </View>
           ) : (
             <View style={{ gap: 8 }}>
@@ -107,6 +109,15 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                   </Button>
                 ))}
               </View>
+              <TextInput
+                mode="outlined"
+                label="Write a review (optional)"
+                value={review}
+                onChangeText={setReview}
+                multiline
+                numberOfLines={3}
+                maxLength={1000}
+              />
               {satisfied === true ? (
                 <Image
                   source={require("../../assets/feedback-payment-qr.jpeg")}

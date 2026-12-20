@@ -47,7 +47,7 @@ export function AdminAuthScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Page>
         <View style={styles.brand}>
-          <Image source={require("../../assets/kaamzo-logo.png")} style={styles.logo} resizeMode="contain" accessibilityLabel="Kaamzo" />
+          <Image source={require("../../assets/aiomitra-logo.png")} style={styles.logo} resizeMode="contain" accessibilityLabel="AioMitra" />
           <Text variant="headlineSmall" style={styles.title}>Admin sign in</Text>
           <Text style={styles.subtitle}>Sign in with an administrator account to manage Kaamzo operations.</Text>
         </View>

@@ -1,7 +1,7 @@
 import { Server as HttpServer } from "node:http";
 import jwt from "jsonwebtoken";
 import { Server, type Socket } from "socket.io";
-import { Role, User } from "./models";
+import { AdminAccount, Role, User } from "./models";
 
 class RealtimeAuthError extends Error {}
 
@@ -26,7 +26,9 @@ async function authenticateSocket(socket: Socket): Promise<void> {
     throw new RealtimeAuthError("Invalid authentication token");
   }
 
-  const user = await User.findById(payload.sub).select("_id isActive passwordChangedAt");
+  const user = payload.role === "admin"
+    ? await AdminAccount.findById(payload.sub).select("_id isActive passwordChangedAt")
+    : await User.findById(payload.sub).select("_id isActive passwordChangedAt");
   if (!user || !user.get("isActive")) throw new RealtimeAuthError("Account is unavailable");
   const changedAt = user.get("passwordChangedAt") as Date | null;
   if (changedAt && typeof payload.iat === "number" && payload.iat * 1000 < changedAt.getTime()) {

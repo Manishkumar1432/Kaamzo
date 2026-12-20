@@ -5,7 +5,7 @@
     "slug": "aiomitra-home-services",
     "scheme": "aiomitra",
     "version": "1.0.0",
-    "icon": "./assets/kaamzo-logo.png",
+    "icon": "./assets/aiomitra-logo.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
@@ -27,7 +27,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/kaamzo-logo.png",
+          "image": "./assets/aiomitra-logo.png",
           "imageWidth": 250,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"

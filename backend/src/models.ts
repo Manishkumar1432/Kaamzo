@@ -21,7 +21,7 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, required: true, trim: true, maxlength: 20 },
     passwordHash: { type: String, required: true, select: false },
-    role: { type: String, enum: ROLES, required: true },
+    role: { type: String, enum: ["customer", "provider"], required: true },
     isActive: { type: Boolean, default: true },
     passwordChangedAt: { type: Date, default: null },
     resetTokenHash: { type: String, select: false },
@@ -29,18 +29,38 @@ const userSchema = new Schema(
   },
   { timestamps: true },
 );
-userSchema.methods.setPassword = async function (password: string): Promise<void> {
-  this.passwordHash = await bcrypt.hash(password, 12);
-};
-userSchema.methods.verifyPassword = function (password: string): Promise<boolean> {
-  return bcrypt.compare(password, this.passwordHash);
-};
-userSchema.methods.createPasswordReset = function (): string {
-  const token = crypto.randomBytes(32).toString("hex");
-  this.resetTokenHash = crypto.createHash("sha256").update(token).digest("hex");
-  this.resetTokenExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
-  return token;
-};
+
+const adminAccountSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    phone: { type: String, required: true, trim: true, maxlength: 20 },
+    passwordHash: { type: String, required: true, select: false },
+    isActive: { type: Boolean, default: true },
+    passwordChangedAt: { type: Date, default: null },
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpiresAt: { type: Date, select: false },
+  },
+  { timestamps: true },
+);
+
+function addCredentialMethods(schema: Schema): void {
+  schema.methods.setPassword = async function (password: string): Promise<void> {
+    this.passwordHash = await bcrypt.hash(password, 12);
+  };
+  schema.methods.verifyPassword = function (password: string): Promise<boolean> {
+    return bcrypt.compare(password, this.passwordHash);
+  };
+  schema.methods.createPasswordReset = function (): string {
+    const token = crypto.randomBytes(32).toString("hex");
+    this.resetTokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    this.resetTokenExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    return token;
+  };
+}
+
+addCredentialMethods(userSchema);
+addCredentialMethods(adminAccountSchema);
 
 const customerProfileSchema = new Schema(
   {
@@ -96,12 +116,13 @@ const bookingSchema = new Schema(
     status: { type: String, enum: BOOKING_STATUSES, default: "Pending", index: true },
     providerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true },
     contactSharingAuthorized: { type: Boolean, default: false },
-    contactSharingAuthorizedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    contactSharingAuthorizedBy: { type: Schema.Types.ObjectId, default: null },
     contactSharingAuthorizedAt: { type: Date, default: null },
     cancelledBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     completedAt: { type: Date, default: null },
     customerSatisfied: { type: Boolean, default: null },
     customerRating: { type: Number, min: 1, max: 5, default: null },
+    customerReview: { type: String, trim: true, maxlength: 1000, default: "" },
     feedbackSubmittedAt: { type: Date, default: null },
   },
   { timestamps: true },
@@ -111,7 +132,7 @@ const providerAssignmentSchema = new Schema(
   {
     bookingId: { type: Schema.Types.ObjectId, ref: "Booking", required: true, index: true },
     providerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    assignedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    assignedBy: { type: Schema.Types.ObjectId, ref: "AdminAccount", required: true },
     assignedAt: { type: Date, default: Date.now },
     status: { type: String, enum: ["assigned", "accepted", "rejected", "completed", "reassigned"], default: "assigned" },
   },
@@ -121,7 +142,7 @@ providerAssignmentSchema.index({ bookingId: 1, providerId: 1 }, { unique: true }
 
 const notificationSchema = new Schema(
   {
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, required: true, index: true },
     title: { type: String, required: true, maxlength: 120 },
     body: { type: String, required: true, maxlength: 500 },
     bookingId: { type: Schema.Types.ObjectId, ref: "Booking", default: null },
@@ -135,7 +156,7 @@ const conversationSchema = new Schema(
     bookingId: { type: Schema.Types.ObjectId, ref: "Booking", required: true },
     customerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     providerId: { type: Schema.Types.ObjectId, ref: "User", default: null },
-    adminId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    adminId: { type: Schema.Types.ObjectId, ref: "AdminAccount", required: true },
   },
   { timestamps: true },
 );
@@ -144,7 +165,7 @@ conversationSchema.index({ bookingId: 1, customerId: 1, providerId: 1 }, { uniqu
 const messageSchema = new Schema(
   {
     conversationId: { type: Schema.Types.ObjectId, ref: "Conversation", required: true, index: true },
-    senderId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    senderId: { type: Schema.Types.ObjectId, required: true },
     body: { type: String, required: true, trim: true, maxlength: 4000 },
   },
   { timestamps: true },
@@ -163,6 +184,7 @@ const paymentSchema = new Schema(
 );
 
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
+export const AdminAccount = mongoose.models.AdminAccount || mongoose.model("AdminAccount", adminAccountSchema);
 export const CustomerProfile = mongoose.models.CustomerProfile || mongoose.model("CustomerProfile", customerProfileSchema);
 export const ProviderProfile = mongoose.models.ProviderProfile || mongoose.model("ProviderProfile", providerProfileSchema);
 export const ServiceCategory = mongoose.models.ServiceCategory || mongoose.model("ServiceCategory", serviceCategorySchema);

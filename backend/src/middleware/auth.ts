@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { Role, User } from "../models";
+import { AdminAccount, Role, User } from "../models";
 
 declare global {
   namespace Express {
@@ -43,7 +43,10 @@ export function allowRoles(...roles: Role[]) {
 }
 
 export function activeAccount(req: Request, res: Response, next: NextFunction): void {
-  void User.findById(req.auth?.id).select("_id isActive passwordChangedAt").then((user) => {
+  const account = req.auth?.role === "admin"
+    ? AdminAccount.findById(req.auth.id).select("_id isActive passwordChangedAt")
+    : User.findById(req.auth?.id).select("_id isActive passwordChangedAt");
+  void account.then((user) => {
     if (!user || !user.get("isActive")) {
       res.status(401).json({ error: "Account is unavailable" });
       return;

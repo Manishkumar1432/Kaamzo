@@ -64,7 +64,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const response = await api.post("/auth/login", { email, password });
+    const response = await api.post("/auth/admin/login", { email, password });
     if (!isAdminUser(response.data.user)) {
       await clearToken();
       throw new Error("This app is only for administrator accounts.");
