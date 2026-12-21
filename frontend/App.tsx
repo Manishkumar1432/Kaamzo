@@ -14,6 +14,7 @@ import { BookingsScreen } from "./src/screens/BookingsScreen";
 import { CustomerHomeScreen } from "./src/screens/CustomerHomeScreen";
 import { MessagesScreen } from "./src/screens/MessagesScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
+import { PaymentQrScreen } from "./src/screens/PaymentQrScreen";
 import { PersonalDetailsScreen } from "./src/screens/PersonalDetailsScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ProviderHomeScreen } from "./src/screens/ProviderHomeScreen";
@@ -106,6 +107,8 @@ function RootNavigation() {
           ? <>
             <Stack.Screen name="Workspace">{() => <RoleTabs role={user.role} />}</Stack.Screen>
             <Stack.Screen name="PersonalDetails" component={PersonalDetailsScreen} />
+            {user.role === "customer" ? <Stack.Screen name="PaymentQr" component={PaymentQrScreen} /> : null}
+            {user.role === "customer" ? <Stack.Screen name="MyRequests" component={BookingsScreen} /> : null}
           </>
           : <Stack.Screen name="Auth" component={AuthScreen} />}
       </Stack.Navigator>

@@ -1,12 +1,30 @@
 import { useMemo, useState } from "react";
 import { ImageBackground, Pressable, ScrollView, View } from "react-native";
-import { Card, Text, TextInput, useTheme } from "react-native-paper";
-import { useNavigation } from "@react-navigation/native";
+import { Button, Card, Text, TextInput, useTheme } from "react-native-paper";
+import { NavigationProp, useNavigation } from "@react-navigation/native";
 import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useAuth } from "../context/AuthContext";
 import { EmptyState, LoadingState, Page, styles as shared } from "../components/Screen";
 import type { Category, Booking } from "./screenTypes";
 import { useRequest, TopHeader, ErrorBanner, BookingCard, styles } from "./shared";
+
+const categoryIcons = ["🔧", "⚡", "🪚", "🎨", "❄️", "🧹", "🛠️", "🚗", "🏠", "🚿", "🔌", "🪠", "🧰", "🧼"];
+const legacyCategoryIcons: Record<string, string> = {
+  plumbing: "🔧",
+  electrical: "⚡",
+  carpentry: "🪚",
+  painting: "🎨",
+  "ac-repair": "❄️",
+  cleaning: "🧹",
+  "appliance-repair": "🛠️",
+  mechanic: "🚗",
+  "other-services": "🏠",
+};
+
+function categoryIcon(category: Category, index: number): string {
+  return legacyCategoryIcons[category.icon]
+    || (category.icon && !/^[a-z0-9-]+$/i.test(category.icon) ? category.icon : categoryIcons[index % categoryIcons.length]);
+}
 
 export function CustomerHomeScreen() {
   const { user } = useAuth();
@@ -19,6 +37,9 @@ export function CustomerHomeScreen() {
     () => (categories.data || []).filter((category) => category.name.toLowerCase().includes(search.trim().toLowerCase())),
     [categories.data, search],
   );
+  function openMyRequests() {
+    navigation.getParent<NavigationProp<{ MyRequests: undefined }>>()?.navigate("MyRequests");
+  }
   return (
     <Page>
       <TopHeader eyebrow="Your home, taken care of" title={`Hello, ${user?.name.split(" ")[0] || "there"} 👋`} detail="Book trusted local professionals with admin-coordinated support." />
@@ -51,7 +72,7 @@ export function CustomerHomeScreen() {
             >
               <Card.Content style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10 }}>
                 <View style={[styles.categoryIconBadge, { width: 38, height: 38, borderRadius: 13, backgroundColor: theme.colors.secondaryContainer }]}>
-                  <Text style={[styles.categoryIcon, { fontSize: 19 }]}>{["🔧", "⚡", "🪚", "🎨", "❄️", "🧹", "🛠️", "🚗", "🏠"][index % 9]}</Text>
+                  <Text style={[styles.categoryIcon, { fontSize: 19 }]}>{categoryIcon(category, index)}</Text>
                 </View>
                 <Text variant="labelMedium" numberOfLines={2} style={{ flex: 1, fontWeight: "600" }}>{category.name}</Text>
               </Card.Content>
@@ -59,7 +80,10 @@ export function CustomerHomeScreen() {
           ))}
         </ScrollView>
       )}
-      <View style={styles.between}><Text variant="titleMedium" style={shared.heading}>Recent requests</Text><Text style={styles.linkText}>{bookings.data?.length || 0} total</Text></View>
+      <View style={styles.between}>
+        <Text variant="titleMedium" style={shared.heading}>Recent requests</Text>
+        <Button compact onPress={openMyRequests}>See all</Button>
+      </View>
       {bookings.loading ? <LoadingState /> : bookings.data?.length
         ? bookings.data.slice(0, 2).map((booking) => <BookingCard key={booking.id} booking={booking} />)
         : <EmptyState title="Nothing booked yet" body="Your service requests and their updates will appear here." />}

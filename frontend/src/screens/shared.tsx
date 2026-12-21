@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Image, StyleSheet, View } from "react-native";
+import { Alert, Image, Linking, StyleSheet, View } from "react-native";
 import { Button, Card, Chip, Text, TextInput, useTheme } from "react-native-paper";
+import { NavigationProp, useNavigation } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 import api, { errorMessage } from "../services/api";
 import { styles as shared } from "../components/Screen";
 import { colors } from "../theme";
@@ -48,6 +50,7 @@ export function ErrorBanner({ message, retry }: { message: string; retry?: () =>
 
 export function BookingCard({ booking, allowCancel, onChanged }: { booking: Booking; allowCancel?: boolean; onChanged?: () => void }) {
   const theme = useTheme();
+  const navigation = useNavigation<NavigationProp<Record<string, object | undefined>>>();
   const [error, setError] = useState("");
   const [satisfied, setSatisfied] = useState<boolean | null>(null);
   const [rating, setRating] = useState(0);
@@ -59,6 +62,15 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
       await api.post(`/bookings/${booking.id}/cancel`);
       onChanged?.();
     } catch (requestError) { setError(errorMessage(requestError)); }
+  }
+
+  async function openPhonePe() {
+    try {
+      const upiId = encodeURIComponent("9304248307@ybl");
+      await Linking.openURL(`phonepe://pay?pa=${upiId}&cu=INR`);
+    } catch {
+      Alert.alert("PhonePe unavailable", "Could not open the PhonePe payment screen. Make sure PhonePe is installed and try again.");
+    }
   }
 
   async function submitFeedback() {
@@ -119,12 +131,39 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                 maxLength={1000}
               />
               {satisfied === true ? (
-                <Image
-                  source={require("../../assets/feedback-payment-qr.jpeg")}
-                  style={styles.feedbackQr}
-                  resizeMode="contain"
-                  accessibilityLabel="PhonePe payment QR code"
-                />
+                <View style={{ gap: 8 }}>
+                  <Text variant="titleSmall">Choose a payment method</Text>
+                  <Card
+                    style={[styles.paymentMethodCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
+                    onPress={() => navigation.navigate("PaymentQr")}
+                  >
+                    <Card.Content style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                      <View style={[styles.paymentMethodIcon, { backgroundColor: theme.colors.secondaryContainer }]}>
+                        <Ionicons name="qr-code-outline" size={23} color={theme.colors.primary} />
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text variant="titleSmall" style={{ fontWeight: "700" }}>Pay by QR code</Text>
+                        <Text style={styles.mutedSmall}>Open the PhonePe QR code</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={20} color={theme.colors.onSurfaceVariant} />
+                    </Card.Content>
+                  </Card>
+                  <Card
+                    style={[styles.paymentMethodCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
+                    onPress={() => void openPhonePe()}
+                  >
+                    <Card.Content style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                      <View style={[styles.paymentMethodIcon, { backgroundColor: theme.colors.primaryContainer }]}>
+                        <Ionicons name="phone-portrait-outline" size={22} color={theme.colors.primary} />
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text variant="titleSmall" style={{ fontWeight: "700" }}>Pay by PhonePe number</Text>
+                        <Text variant="titleMedium" style={{ color: theme.colors.primary, fontWeight: "700" }}>9304248307</Text>
+                        <Text style={styles.mutedSmall}>Opens PhonePe with the payee ready</Text>
+                      </View>
+                    </Card.Content>
+                  </Card>
+                </View>
               ) : null}
               <Button mode="contained" disabled={satisfied === null || rating < 1 || savingFeedback} loading={savingFeedback} onPress={() => void submitFeedback()}>
                 Submit feedback
@@ -191,7 +230,8 @@ export const styles = StyleSheet.create({
   metric: { width: "48%", borderRadius: 14, elevation: 1 },
   metricValue: { color: colors.primary, fontWeight: "800" },
   bookingImage: { width: "100%", height: 160, borderRadius: 14 },
-  feedbackQr: { width: "100%", aspectRatio: 720 / 1280, alignSelf: "center" },
+  paymentMethodCard: { borderRadius: 14, borderWidth: 1, elevation: 0 },
+  paymentMethodIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   messageBubble: { alignSelf: "flex-start", maxWidth: "90%", borderRadius: 14, padding: 12, gap: 5 },
   unreadCard: { borderWidth: 1, borderColor: colors.blueBorder },
 });

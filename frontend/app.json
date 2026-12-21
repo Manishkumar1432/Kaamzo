@@ -4,14 +4,14 @@
     "owner": "manish930424",
     "slug": "aiomitra-home-services",
     "scheme": "aiomitra",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "icon": "./assets/aiomitra-logo.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "softwareKeyboardLayoutMode": "resize",
       "package": "com.aiomitra.admin",
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-secure-store",
