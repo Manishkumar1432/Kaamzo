@@ -60,7 +60,7 @@ export function AdminAuthScreen() {
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
-              autoComplete="email"
+              importantForAutofill="no"
             />
             <TextInput
               mode="outlined"
@@ -70,8 +70,8 @@ export function AdminAuthScreen() {
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               autoCorrect={false}
+              importantForAutofill="no"
               right={<TextInput.Icon icon={showPassword ? "eye-off" : "eye"} onPress={() => setShowPassword((visible) => !visible)} accessibilityLabel={showPassword ? "Hide password" : "Show password"} />}
-              autoComplete="current-password"
             />
             {error ? <Text style={{ color: theme.colors.error }}>{error}</Text> : null}
             {notice ? <Text style={{ color: colors.success }}>{notice}</Text> : null}

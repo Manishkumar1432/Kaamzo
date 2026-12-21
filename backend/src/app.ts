@@ -9,6 +9,7 @@ import { routers } from "./routes";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", 1);
   app.use(helmet());
   const appMaterials = path.resolve(__dirname, "../../App_Marerial");
   app.use("/App_Marerial", express.static(appMaterials));
@@ -16,7 +17,16 @@ export function createApp() {
   const origins = (process.env.CLIENT_ORIGIN || "*").split(",").map((origin) => origin.trim());
   app.use(cors({ origin: origins.includes("*") ? true : origins }));
   app.use(express.json({ limit: "1mb" }));
-  app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }));
+  app.use("/api/auth", rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    handler: (_req, res) => {
+      res.status(429).json({ error: "Too many authentication requests. Please wait 15 minutes and try again." });
+    },
+  }));
   app.get("/api/health", (_req, res) => {
     const mongoose = require("mongoose") as typeof import("mongoose");
     const ready = mongoose.connection.readyState === 1;
