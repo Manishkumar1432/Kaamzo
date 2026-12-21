@@ -67,6 +67,7 @@ export function ProviderJobsScreen() {
         booking.category?.name,
         booking.description,
         booking.address,
+        booking.landmark,
         booking.city,
         booking.pincode,
         booking.status,
@@ -87,7 +88,7 @@ export function ProviderJobsScreen() {
       <Card key={booking.id} style={styles.bookingCard}><Card.Content style={{ gap: 9 }}>
         <View style={styles.between}><Text variant="titleMedium" style={{ fontWeight: "700" }}>{booking.category?.name || "Home service"}</Text><Chip compact>{booking.status}</Chip></View>
         <Text style={styles.eyebrow}>{booking.bookingId}</Text><Text>{booking.description}</Text>
-        <Text style={styles.mutedSmall}>{booking.address}, {booking.city} · {booking.pincode}</Text>
+        <Text style={styles.mutedSmall}>{booking.address}, {booking.landmark || booking.city} · {booking.pincode}</Text>
         {booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name}{booking.customer.phone ? ` · ${booking.customer.phone}` : " · contact via admin"}</Text> : <Text style={styles.mutedSmall}>Coordinate with the admin for customer communication.</Text>}
         <Text style={styles.mutedSmall}>{formatBookingDate(booking.preferredDate)} · {booking.preferredTime}</Text>
         {typeof booking.customerRating === "number" ? <Text style={styles.body}>Customer rating: {booking.customerRating}/5 ★</Text> : null}

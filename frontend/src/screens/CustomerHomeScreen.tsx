@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { ImageBackground, Pressable, View } from "react-native";
-import { Card, Text, TextInput } from "react-native-paper";
+import { ImageBackground, Pressable, ScrollView, View } from "react-native";
+import { Card, Text, TextInput, useTheme } from "react-native-paper";
 import { useNavigation } from "@react-navigation/native";
 import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useAuth } from "../context/AuthContext";
@@ -10,6 +10,7 @@ import { useRequest, TopHeader, ErrorBanner, BookingCard, styles } from "./share
 
 export function CustomerHomeScreen() {
   const { user } = useAuth();
+  const theme = useTheme();
   const navigation = useNavigation<BottomTabNavigationProp<{ NewRequest: { categoryId?: string } | undefined }>>();
   const categories = useRequest<Category[]>("/categories");
   const bookings = useRequest<Booking[]>("/bookings");
@@ -41,22 +42,22 @@ export function CustomerHomeScreen() {
       <TextInput mode="outlined" label="Search services" value={search} onChangeText={setSearch} />
       {categories.error ? <ErrorBanner message={categories.error} retry={() => void categories.reload(true)} /> : null}
       {categories.loading ? <LoadingState /> : (
-        <View style={styles.categoryGrid}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 20, paddingVertical: 6 }}>
           {filteredCategories.map((category, index) => (
             <Card
               key={category._id}
-              style={styles.categoryCard}
+              style={[styles.categoryCard, { width: 138, minHeight: 72, borderRadius: 16, backgroundColor: theme.colors.surface }]}
               onPress={() => navigation.jumpTo("NewRequest", { categoryId: category._id })}
             >
-              <Card.Content style={{ gap: 4 }}>
-                <View style={styles.categoryIconBadge}>
-                  <Text style={styles.categoryIcon}>{["🔧", "⚡", "🪚", "🎨", "❄️", "🧹", "🛠️", "🚗", "🏠"][index % 9]}</Text>
+              <Card.Content style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10 }}>
+                <View style={[styles.categoryIconBadge, { width: 38, height: 38, borderRadius: 13, backgroundColor: theme.colors.secondaryContainer }]}>
+                  <Text style={[styles.categoryIcon, { fontSize: 19 }]}>{["🔧", "⚡", "🪚", "🎨", "❄️", "🧹", "🛠️", "🚗", "🏠"][index % 9]}</Text>
                 </View>
-                <Text variant="labelLarge">{category.name}</Text>
+                <Text variant="labelMedium" numberOfLines={2} style={{ flex: 1, fontWeight: "600" }}>{category.name}</Text>
               </Card.Content>
             </Card>
           ))}
-        </View>
+        </ScrollView>
       )}
       <View style={styles.between}><Text variant="titleMedium" style={shared.heading}>Recent requests</Text><Text style={styles.linkText}>{bookings.data?.length || 0} total</Text></View>
       {bookings.loading ? <LoadingState /> : bookings.data?.length

@@ -60,6 +60,7 @@ async function bookingView(booking: any, viewerRole: Role): Promise<Record<strin
     description: booking.description,
     address: booking.address,
     city: booking.city,
+    landmark: booking.landmark,
     pincode: booking.pincode,
     preferredDate: booking.preferredDate,
     preferredTime: booking.preferredTime,
@@ -316,11 +317,15 @@ bookingRouter.post(
       categoryId: idSchema,
       description: z.string().trim().min(10).max(2000),
       address: z.string().trim().min(5).max(300),
-      city: z.string().trim().min(2).max(100),
+      city: z.string().trim().min(2).max(100).optional(),
+      landmark: z.string().trim().min(2).max(100).optional(),
       pincode: z.string().trim().min(3).max(10),
       preferredDate: z.coerce.date(),
       preferredTime: z.string().trim().min(2).max(50),
       imageUrl: z.string().url().max(1000).refine((value) => new URL(value).hostname === "res.cloudinary.com", "Image must be stored in Cloudinary").optional().or(z.literal("")),
+    }).refine((input) => Boolean(input.landmark || input.city), {
+      message: "A landmark is required",
+      path: ["landmark"],
     }).parse(req.body);
     if (input.preferredDate.getTime() < Date.now() - 24 * 60 * 60 * 1000) {
       res.status(400).json({ error: "Preferred date must be today or later" });

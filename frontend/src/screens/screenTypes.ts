@@ -6,6 +6,7 @@ export type Booking = {
   description: string;
   address: string;
   city: string;
+  landmark?: string;
   pincode: string;
   preferredDate: string;
   preferredTime: string;
@@ -24,5 +25,5 @@ export type UserNotification = { _id: string; title: string; body: string; readA
 export type ProviderPaymentSummary = {
   totals: Array<{ currency: string; paidAmount: number; pendingAmount: number; paidCount: number; pendingCount: number }>;
 };
-export type RequestForm = { categoryId: string; description: string; address: string; city: string; pincode: string; preferredDate: string; preferredTime: string };
+export type RequestForm = { categoryId: string; description: string; address: string; landmark: string; pincode: string; preferredDate: string; preferredTime: string };
 export type CustomerTabs = { NewRequest: { categoryId?: string } | undefined };

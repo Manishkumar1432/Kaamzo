@@ -83,7 +83,7 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
           <Chip compact style={[styles.statusChip, { backgroundColor: theme.colors.primaryContainer }]} textStyle={{ color: theme.colors.onPrimaryContainer }}>{booking.status}</Chip>
         </View>
         <Text numberOfLines={2} style={styles.body}>{booking.description}</Text>
-        <Text style={styles.mutedSmall}>⌖ {booking.city} · {booking.pincode}</Text>
+        <Text style={styles.mutedSmall}>⌖ {booking.landmark || booking.city} · {booking.pincode}</Text>
         <Text style={styles.mutedSmall}>◷ {new Date(booking.preferredDate).toLocaleDateString()} · {booking.preferredTime}</Text>
         {booking.imageUrl ? <Image source={{ uri: booking.imageUrl }} style={styles.bookingImage} /> : null}
         {booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name}{booking.provider.phone ? ` · ${booking.provider.phone}` : " · contact via admin"}</Text> : null}

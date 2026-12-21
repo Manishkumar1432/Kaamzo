@@ -112,7 +112,7 @@ export function ProviderHomeScreen() {
             </View>
             <Text style={styles.eyebrow}>{job.bookingId}</Text>
             <Text numberOfLines={2} style={styles.body}>{job.description}</Text>
-            <Text style={styles.mutedSmall}>{job.city} · {job.pincode} · {new Date(job.preferredDate).toLocaleDateString()} · {job.preferredTime}</Text>
+            <Text style={styles.mutedSmall}>{job.landmark || job.city} · {job.pincode} · {new Date(job.preferredDate).toLocaleDateString()} · {job.preferredTime}</Text>
           </Card.Content>
         </Card>
       )) : !jobs.loading && verified ? (

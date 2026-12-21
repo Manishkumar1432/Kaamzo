@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { StyleProp, TextStyle, View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
 import { Button, Card, Chip, SegmentedButtons, Text, TextInput, useTheme } from "react-native-paper";
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
@@ -19,7 +19,7 @@ export function RequestScreen() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const { control, handleSubmit, reset, setValue } = useForm<RequestForm>({
-    defaultValues: { categoryId: "", description: "", address: "", city: "", pincode: "",     preferredDate: new Date().toISOString().slice(0, 10), preferredTime: "Morning" },
+    defaultValues: { categoryId: "", description: "", address: "", landmark: "", pincode: "",     preferredDate: new Date().toISOString().slice(0, 10), preferredTime: "Morning" },
   });
   useEffect(() => { api.get("/categories").then((response) => setCategories(response.data)).catch((reason) => setError(errorMessage(reason))); }, []);
   useFocusEffect(useCallback(() => {
@@ -33,18 +33,19 @@ export function RequestScreen() {
     try {
       const response = await api.post("/bookings", { ...values, preferredDate: `${values.preferredDate}T12:00:00` });
       setSuccess(`Request ${response.data.bookingId} has been sent to our team.`);
-      reset({ categoryId: "", description: "", address: "", city: "", pincode: "", preferredDate: new Date().toISOString().slice(0, 10), preferredTime: "Morning" });
+      reset({ categoryId: "", description: "", address: "", landmark: "", pincode: "", preferredDate: new Date().toISOString().slice(0, 10), preferredTime: "Morning" });
       navigation.setParams({ categoryId: undefined });
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
 
-  const field = (name: keyof RequestForm, label: string, rules: object = {}, multiline = false) => (
+  const field = (name: keyof RequestForm, label: string, rules: object = {}, multiline = false, inputStyle?: StyleProp<TextStyle>) => (
     <Controller key={name} control={control} name={name} rules={rules} render={({ field: input, fieldState }) => (
       <TextInput
         label={label} mode="outlined" value={input.value} onChangeText={input.onChange} onBlur={input.onBlur}
         error={Boolean(fieldState.error)} multiline={multiline} numberOfLines={multiline ? 4 : 1}
         keyboardType={name === "pincode" ? "number-pad" : "default"}
+        style={inputStyle}
       />
     )} />
   );
@@ -59,7 +60,10 @@ export function RequestScreen() {
         )} />
         {field("description", "Describe the issue", { required: true, minLength: 10 }, true)}
         {field("address", "Service address", { required: true, minLength: 5 })}
-        <View style={styles.inline}>{field("city", "City", { required: true })}{field("pincode", "Pincode", { required: true, minLength: 3 })}</View>
+        <View style={[styles.inline, { flexWrap: "nowrap", gap: 6 }]}>
+          {field("landmark", "Landmark", { required: true, minLength: 2 }, false, { flex: 1 })}
+          {field("pincode", "Pincode", { required: true, minLength: 3 }, false, { flex: 1 })}
+        </View>
         {field("preferredDate", "Preferred date (YYYY-MM-DD)", { required: true })}
         <Controller control={control} name="preferredTime" render={({ field: input }) => (
           <View style={{ gap: 8 }}><Text variant="labelLarge">Preferred time</Text><SegmentedButtons value={input.value} onValueChange={input.onChange} buttons={[
