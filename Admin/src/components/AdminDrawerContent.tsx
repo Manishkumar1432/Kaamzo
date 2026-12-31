@@ -7,7 +7,6 @@ import { useAuth } from "../context/AuthContext";
 const workspaceItems = [
   { label: "Overview", route: "Overview", icon: "grid-outline" },
   { label: "Service requests", route: "Requests", icon: "receipt-outline" },
-  { label: "Management tools", route: "Tools", icon: "construct-outline" },
   { label: "Profile", route: "Profile", icon: "person-circle-outline" },
 ] as const;
 
@@ -62,6 +61,9 @@ export function AdminDrawerContent({ navigation, state, ...props }: DrawerConten
         />
       ))}
       <Divider style={{ marginHorizontal: 16, marginVertical: 8 }} />
+      <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant, marginHorizontal: 16, marginTop: 8, marginBottom: 4, fontWeight: "700" }}>
+        Management tools
+      </Text>
       {adminItems.map((item) => (
         <DrawerItem
           key={item.route}

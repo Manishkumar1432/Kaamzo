@@ -16,7 +16,6 @@ import { AdminCategoriesScreen } from "./src/screens/AdminCategoriesScreen";
 import { AdminCustomersScreen } from "./src/screens/AdminCustomersScreen";
 import { AdminActivityNavigator } from "./src/screens/AdminActivityScreen";
 import { AdminOverviewScreen } from "./src/screens/AdminOverviewScreen";
-import { AdminToolsScreen } from "./src/screens/AdminToolsScreen";
 import { BookingsScreen } from "./src/screens/BookingsScreen";
 import { MessagesScreen } from "./src/screens/MessagesScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
@@ -32,7 +31,6 @@ const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   Overview: "grid-outline",
   Requests: "receipt-outline",
   Activity: "time-outline",
-  Tools: "construct-outline",
   Profile: "person-circle-outline",
 };
 
@@ -70,7 +68,6 @@ function AdminTabs() {
           tabBarStyle: getFocusedRouteNameFromRoute(route) === "ActivityDetail" ? { display: "none" } : tabBarStyle,
         })}
       />
-      <Tabs.Screen name="Tools" component={AdminToolsScreen} options={{ title: "Tools", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Tools} size={24} color={color} /> }} />
       <Tabs.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Profile} size={24} color={color} /> }} />
     </Tabs.Navigator>
   );
