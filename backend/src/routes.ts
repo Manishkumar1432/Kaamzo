@@ -286,7 +286,9 @@ authRouter.get(
     const profile = req.auth!.role === "customer"
       ? await CustomerProfile.findOne({ userId: user._id })
       : req.auth!.role === "provider"
-        ? await ProviderProfile.findOne({ userId: user._id }).populate("categoryIds", "name icon")
+        ? await ProviderProfile.findOne({ userId: user._id })
+          .select("+bankName +accountHolderName +bankAccountNumber +ifscCode +paymentMobileNumber")
+          .populate("categoryIds", "name icon")
         : null;
     res.json({ user: userView(user, req.auth!.role), profile });
   }),
@@ -307,7 +309,17 @@ authRouter.patch(
       skills: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
       experienceYears: z.number().int().min(0).max(60).optional(),
       availability: z.enum(["available", "unavailable"]).optional(),
+      bankName: z.string().trim().refine((value) => !value || value.length >= 2).max(100).optional(),
+      accountHolderName: z.string().trim().refine((value) => !value || value.length >= 2).max(100).optional(),
+      bankAccountNumber: z.string().trim().regex(/^(?:\d{9,18})?$/, "Enter a valid bank account number").optional(),
+      ifscCode: z.string().trim().regex(/^(?:[A-Z]{4}0[A-Z0-9]{6})?$/i, "Enter a valid IFSC code").transform((value) => value.toUpperCase()).optional(),
+      paymentMobileNumber: z.string().trim().regex(/^(?:\+?[0-9]{10,15})?$/, "Enter a valid online payment mobile number").optional(),
     }).parse(req.body);
+    const payoutFields = ["bankName", "accountHolderName", "bankAccountNumber", "ifscCode", "paymentMobileNumber"] as const;
+    if (req.auth!.role !== "provider" && payoutFields.some((field) => Object.prototype.hasOwnProperty.call(input, field))) {
+      res.status(403).json({ error: "Only service providers can update payout details" });
+      return;
+    }
     const { name, phone, ...profileInput } = input;
     const AccountModel = req.auth!.role === "admin" ? AdminAccount : User;
     const user = await AccountModel.findByIdAndUpdate(req.auth!.id, { ...(name ? { name } : {}), ...(phone ? { phone } : {}) }, { new: true });

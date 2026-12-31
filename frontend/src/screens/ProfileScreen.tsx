@@ -70,6 +70,11 @@ export function ProfileScreen() {
     !provider || Boolean(profileSkills),
     !provider || profile?.experienceYears !== undefined,
     !provider || (Array.isArray(profile?.categoryIds) && profile.categoryIds.length > 0),
+    !provider || Boolean(profile?.bankName),
+    !provider || Boolean(profile?.accountHolderName),
+    !provider || Boolean(profile?.bankAccountNumber),
+    !provider || Boolean(profile?.ifscCode),
+    !provider || Boolean(profile?.paymentMobileNumber),
   ];
   const completion = Math.round((completionItems.filter(Boolean).length / completionItems.length) * 100);
   const quickActions: Array<{ title: string; route: string; icon: keyof typeof Ionicons.glyphMap }> = user?.role === "provider"

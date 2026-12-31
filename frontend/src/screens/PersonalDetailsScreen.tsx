@@ -60,9 +60,14 @@ export function PersonalDetailsScreen() {
   const skills = Array.isArray(profile?.skills) ? (profile.skills as string[]).join(", ") : "";
   const experience = typeof profile?.experienceYears === "number" ? String(profile.experienceYears) : "0";
   const available = profile?.availability !== "unavailable";
+  const bankName = typeof profile?.bankName === "string" ? profile.bankName : "";
+  const accountHolderName = typeof profile?.accountHolderName === "string" ? profile.accountHolderName : "";
+  const bankAccountNumber = typeof profile?.bankAccountNumber === "string" ? profile.bankAccountNumber : "";
+  const ifscCode = typeof profile?.ifscCode === "string" ? profile.ifscCode : "";
+  const paymentMobileNumber = typeof profile?.paymentMobileNumber === "string" ? profile.paymentMobileNumber : "";
 
   return (
-    <Page>
+    <Page keyboardAware>
       <Button compact icon="arrow-left" onPress={() => navigation.goBack()}>Back to profile</Button>
       <TopHeader eyebrow="Account" title="Personal details" detail="Update your contact and service information." />
       {error ? <ErrorBanner message={error} retry={() => void loadProfile()} /> : null}
@@ -80,6 +85,11 @@ export function PersonalDetailsScreen() {
           skills={skills}
           experience={experience}
           available={available}
+          bankName={bankName}
+          accountHolderName={accountHolderName}
+          bankAccountNumber={bankAccountNumber}
+          ifscCode={ifscCode}
+          paymentMobileNumber={paymentMobileNumber}
           busy={busy}
           onSave={updateProfile}
         />
@@ -88,7 +98,7 @@ export function PersonalDetailsScreen() {
   );
 }
 
-function ProfileEditor({ name, phone, address, city, pincode, provider, customer, skills, experience, available, busy, onSave }: {
+function ProfileEditor({ name, phone, address, city, pincode, provider, customer, skills, experience, available, bankName, accountHolderName, bankAccountNumber, ifscCode, paymentMobileNumber, busy, onSave }: {
   name: string;
   phone: string;
   address: string;
@@ -99,6 +109,11 @@ function ProfileEditor({ name, phone, address, city, pincode, provider, customer
   skills: string;
   experience: string;
   available: boolean;
+  bankName: string;
+  accountHolderName: string;
+  bankAccountNumber: string;
+  ifscCode: string;
+  paymentMobileNumber: string;
   busy: boolean;
   onSave: (values: Record<string, unknown>) => Promise<void>;
 }) {
@@ -110,6 +125,11 @@ function ProfileEditor({ name, phone, address, city, pincode, provider, customer
   const [skillsValue, setSkillsValue] = useState(skills);
   const [experienceValue, setExperienceValue] = useState(experience);
   const [availableValue, setAvailableValue] = useState(available);
+  const [bankNameValue, setBankNameValue] = useState(bankName);
+  const [accountHolderNameValue, setAccountHolderNameValue] = useState(accountHolderName);
+  const [bankAccountNumberValue, setBankAccountNumberValue] = useState(bankAccountNumber);
+  const [ifscCodeValue, setIfscCodeValue] = useState(ifscCode);
+  const [paymentMobileNumberValue, setPaymentMobileNumberValue] = useState(paymentMobileNumber);
 
   return (
     <Card style={styles.formCard}>
@@ -128,6 +148,14 @@ function ProfileEditor({ name, phone, address, city, pincode, provider, customer
           <TextInput mode="outlined" label="Skills (comma separated)" value={skillsValue} onChangeText={setSkillsValue} />
           <TextInput mode="outlined" label="Years of experience" value={experienceValue} onChangeText={setExperienceValue} keyboardType="number-pad" />
           <View style={styles.between}><Text>Available for assignments</Text><Switch value={availableValue} onValueChange={setAvailableValue} /></View>
+          <Divider />
+          <Text variant="titleSmall" style={{ fontWeight: "700" }}>Bank and online payment details</Text>
+          <Text style={styles.mutedSmall}>Complete all five fields to reach 100% profile strength.</Text>
+          <TextInput mode="outlined" label="Bank name" value={bankNameValue} onChangeText={setBankNameValue} autoCapitalize="words" />
+          <TextInput mode="outlined" label="Account holder name" value={accountHolderNameValue} onChangeText={setAccountHolderNameValue} autoCapitalize="words" />
+          <TextInput mode="outlined" label="Bank account number" value={bankAccountNumberValue} onChangeText={setBankAccountNumberValue} keyboardType="number-pad" secureTextEntry />
+          <TextInput mode="outlined" label="IFSC code" value={ifscCodeValue} onChangeText={(value) => setIfscCodeValue(value.toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={11} />
+          <TextInput mode="outlined" label="Online payment mobile number" value={paymentMobileNumberValue} onChangeText={setPaymentMobileNumberValue} keyboardType="phone-pad" placeholder="+91XXXXXXXXXX" />
         </> : null}
         <Button
           mode="contained"
@@ -143,6 +171,11 @@ function ProfileEditor({ name, phone, address, city, pincode, provider, customer
               skills: skillsValue.split(",").map((skill) => skill.trim()).filter(Boolean),
               experienceYears: Number(experienceValue),
               availability: availableValue ? "available" : "unavailable",
+              bankName: bankNameValue.trim(),
+              accountHolderName: accountHolderNameValue.trim(),
+              bankAccountNumber: bankAccountNumberValue.trim(),
+              ifscCode: ifscCodeValue.trim().toUpperCase(),
+              paymentMobileNumber: paymentMobileNumberValue.trim(),
             } : {}),
           })}
         >

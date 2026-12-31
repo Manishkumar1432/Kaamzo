@@ -1,13 +1,19 @@
 import React from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { ActivityIndicator, Button, Card, Text, useTheme } from "react-native-paper";
 
-export function Page({ children, scroll = true }: React.PropsWithChildren<{ scroll?: boolean }>) {
+export function Page({ children, scroll = true, keyboardAware = false }: React.PropsWithChildren<{ scroll?: boolean; keyboardAware?: boolean }>) {
   const theme = useTheme();
   const pageStyle = [styles.page, { backgroundColor: theme.colors.background }];
-  return scroll
-    ? <ScrollView contentContainerStyle={pageStyle} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
-    : <View style={pageStyle}>{children}</View>;
+  if (!scroll) return <View style={pageStyle}>{children}</View>;
+  const content = (
+    <ScrollView contentContainerStyle={pageStyle} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      {children}
+    </ScrollView>
+  );
+  return keyboardAware
+    ? <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>{content}</KeyboardAvoidingView>
+    : content;
 }
 
 export function LoadingState() {
