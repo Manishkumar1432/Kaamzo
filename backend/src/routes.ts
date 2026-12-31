@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { v2 as cloudinary } from "cloudinary";
 import { z } from "zod";
 import {
+  AdminActivity,
   AdminAccount,
   Booking,
   BookingStatus,
@@ -28,6 +29,20 @@ const asyncRoute = (handler: AsyncHandler): RequestHandler => (req, res, next) =
   void handler(req, res, next).catch(next);
 };
 const idSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid identifier");
+type AdminActivityType = "account" | "booking" | "payment" | "provider" | "category" | "notification";
+const userRegistrationSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(254),
+  phone: z.string().trim().min(7).max(20),
+  password: z.string().min(10).max(128),
+  role: z.enum(["customer", "provider"]),
+  address: z.string().trim().max(300).optional(),
+  city: z.string().trim().max(100).optional(),
+  pincode: z.string().trim().min(3).max(10).optional(),
+  categoryIds: z.array(idSchema).max(10).optional(),
+  skills: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+  experienceYears: z.number().int().min(0).max(60).optional(),
+});
 const authRouter = Router();
 const categoryRouter = Router();
 const bookingRouter = Router();
@@ -45,6 +60,10 @@ function tokenFor(id: string, role: Role): string {
 
 async function notify(userId: unknown, title: string, body: string, bookingId?: unknown): Promise<void> {
   await Notification.create({ userId, title, body, bookingId: bookingId || null });
+}
+
+async function recordActivity(type: AdminActivityType, title: string, description: string): Promise<void> {
+  await AdminActivity.create({ type, title, description });
 }
 
 function userView(user: any, role?: Role): Record<string, unknown> {
@@ -106,19 +125,7 @@ async function bookingView(booking: any, viewerRole: Role): Promise<Record<strin
 authRouter.post(
   "/register",
   asyncRoute(async (req, res) => {
-    const input = z.object({
-      name: z.string().trim().min(2).max(100),
-      email: z.string().trim().email().max(254),
-      phone: z.string().trim().min(7).max(20),
-      password: z.string().min(10).max(128),
-      role: z.enum(["customer", "provider"]),
-      address: z.string().trim().max(300).optional(),
-      city: z.string().trim().max(100).optional(),
-      pincode: z.string().trim().min(3).max(10).optional(),
-      categoryIds: z.array(idSchema).max(10).optional(),
-      skills: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
-      experienceYears: z.number().int().min(0).max(60).optional(),
-    }).parse(req.body);
+    const input = userRegistrationSchema.parse(req.body);
     if (await AdminAccount.exists({ email: input.email.toLowerCase() })) {
       res.status(409).json({ error: "An account already uses this email" });
       return;
@@ -155,6 +162,11 @@ authRouter.post(
         experienceYears: input.experienceYears || 0,
       });
     }
+    await recordActivity(
+      input.role === "provider" ? "provider" : "account",
+      input.role === "provider" ? "Provider account registered" : "Customer account registered",
+      input.name,
+    );
     res.status(201).json({ token: tokenFor(String(user._id), input.role), user: userView(user) });
   }),
 );
@@ -289,6 +301,13 @@ authRouter.patch(
     const profile = profileModel && Object.keys(profileInput).length
       ? await profileModel.findOneAndUpdate({ userId: req.auth!.id }, profileInput, { new: true })
       : null;
+    if (user && (name || phone || profile)) {
+      await recordActivity(
+        req.auth!.role === "provider" ? "provider" : "account",
+        `${req.auth!.role === "provider" ? "Provider" : req.auth!.role === "customer" ? "Customer" : "Admin"} profile updated`,
+        String(user.get("name")),
+      );
+    }
     res.json({ user: user ? userView(user, req.auth!.role) : null, profile });
   }),
 );
@@ -340,6 +359,7 @@ bookingRouter.post(
       bookingId: `KZ-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
       customerId: req.auth!.id,
     });
+    await recordActivity("booking", "Service request created", booking.bookingId);
     await notify(req.auth!.id, "Request received", `Your service request ${booking.bookingId} is pending review.`, booking._id);
     const adminIds = await AdminAccount.find({ isActive: true }).distinct("_id");
     await Notification.insertMany(adminIds.map((userId) => ({
@@ -404,6 +424,7 @@ bookingRouter.post(
       res.status(409).json({ error: "This booking can no longer be cancelled" });
       return;
     }
+    await recordActivity("booking", "Service request cancelled", String(booking.get("bookingId")));
     await notify(booking.get("customerId"), "Request cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Job cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
@@ -453,6 +474,11 @@ bookingRouter.post(
       res.status(409).json({ error: "Feedback has already been submitted for this request" });
       return;
     }
+    await recordActivity(
+      "notification",
+      "Customer feedback received",
+      `${booking.get("bookingId")} · ${input.rating}/5 stars`,
+    );
     const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
     const satisfaction = input.satisfied ? "Satisfied" : "Not satisfied";
     await Notification.insertMany(admins.map((userId) => ({
@@ -512,6 +538,11 @@ bookingRouter.patch(
       res.status(409).json({ error: "That job status transition is not allowed" });
       return;
     }
+    await recordActivity(
+      "booking",
+      "Service request status updated",
+      `${booking.get("bookingId")} · ${input.status}`,
+    );
     if (input.status === "In Progress" || input.status === "Completed") {
       emitBookingStatusToCustomer(String(booking.get("customerId")), String(booking._id), input.status);
     }
@@ -544,11 +575,231 @@ adminRouter.get(
   }),
 );
 adminRouter.get(
+  "/activity",
+  asyncRoute(async (req, res) => {
+    const input = z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      timezoneOffset: z.coerce.number().int().min(-840).max(840),
+    }).safeParse(req.query);
+    if (!input.success) {
+      res.status(400).json({ error: "Provide a valid date and timezone offset" });
+      return;
+    }
+    const [year, month, day] = input.data.date.split("-").map(Number);
+    const utcDayStart = Date.UTC(year, month - 1, day);
+    if (new Date(utcDayStart).toISOString().slice(0, 10) !== input.data.date) {
+      res.status(400).json({ error: "Provide a valid calendar date" });
+      return;
+    }
+    const start = new Date(utcDayStart + input.data.timezoneOffset * 60_000);
+    const end = new Date(Date.UTC(year, month - 1, day + 1) + input.data.timezoneOffset * 60_000);
+    const inRange = { $gte: start, $lt: end };
+    const recordedEvents = await AdminActivity.find({ createdAt: inRange })
+      .select("type title description createdAt")
+      .sort({ createdAt: -1 });
+    const loggedEvents = recordedEvents.map((event) => ({
+      id: event.id,
+      timestamp: (event.get("createdAt") as Date).toISOString(),
+      type: event.get("type") as AdminActivityType,
+      title: String(event.get("title")),
+      description: String(event.get("description")),
+    }));
+    const [users, bookings, payments, providers, categories, notifications] = await Promise.all([
+      User.find({ role: { $in: ["customer", "provider"] }, createdAt: inRange }).select("name role createdAt"),
+      Booking.find({ $or: [{ createdAt: inRange }, { updatedAt: inRange }] })
+        .populate("categoryId", "name")
+        .populate("customerId", "name")
+        .populate("providerId", "name"),
+      Payment.find({ $or: [{ createdAt: inRange }, { updatedAt: inRange }] })
+        .populate("bookingId", "bookingId"),
+      ProviderProfile.find({ createdAt: { $lt: start }, updatedAt: inRange }).populate("userId", "name"),
+      ServiceCategory.find({ $or: [{ createdAt: inRange }, { updatedAt: inRange }] }).select("name createdAt updatedAt"),
+      Notification.find({
+        userId: req.auth!.id,
+        createdAt: inRange,
+        title: { $nin: ["New service request", "Request cancelled", "Customer feedback received"] },
+      }).select("title body createdAt"),
+    ]);
+
+    const events: Array<{ id: string; timestamp: string; type: AdminActivityType; title: string; description: string }> = [];
+    const addEvent = (id: string, timestamp: Date, type: AdminActivityType, title: string, description: string) => {
+      events.push({ id, timestamp: timestamp.toISOString(), type, title, description });
+    };
+    for (const user of users) {
+      const role = user.get("role") as string;
+      addEvent(
+        `account:${user.id}`,
+        user.get("createdAt") as Date,
+        "account",
+        role === "provider" ? "Provider account created" : "Customer account created",
+        String(user.get("name")),
+      );
+    }
+    for (const booking of bookings) {
+      const createdAt = booking.get("createdAt") as Date;
+      const updatedAt = booking.get("updatedAt") as Date;
+      const bookingId = String(booking.get("bookingId"));
+      const category = booking.get("categoryId") as { name?: string } | null;
+      const customer = booking.get("customerId") as { name?: string } | null;
+      const provider = booking.get("providerId") as { name?: string } | null;
+      if (createdAt >= start && createdAt < end) {
+        addEvent(
+          `booking:${booking.id}:created`,
+          createdAt,
+          "booking",
+          "Service request created",
+          `${bookingId} · ${category?.name || "Home service"} · ${customer?.name || "Customer"}`,
+        );
+      }
+      if (updatedAt > createdAt && updatedAt >= start && updatedAt < end) {
+        addEvent(
+          `booking:${booking.id}:updated`,
+          updatedAt,
+          "booking",
+          "Service request updated",
+          `${bookingId} · ${booking.get("status")}${provider?.name ? ` · ${provider.name}` : ""}`,
+        );
+      }
+      const feedbackAt = booking.get("feedbackSubmittedAt") as Date | null;
+      if (feedbackAt && feedbackAt >= start && feedbackAt < end) {
+        addEvent(
+          `booking:${booking.id}:feedback`,
+          feedbackAt,
+          "notification",
+          "Customer feedback received",
+          `${bookingId} · ${booking.get("customerRating")}/5 stars`,
+        );
+      }
+    }
+    for (const payment of payments) {
+      const createdAt = payment.get("createdAt") as Date;
+      const updatedAt = payment.get("updatedAt") as Date;
+      const booking = payment.get("bookingId") as { bookingId?: string } | null;
+      const bookingId = booking?.bookingId || "Service request";
+      const summary = `${bookingId} · INR ${payment.get("amount")} · ${payment.get("status")}`;
+      if (createdAt >= start && createdAt < end) {
+        addEvent(`payment:${payment.id}:created`, createdAt, "payment", "Payment request created", summary);
+      }
+      if (updatedAt > createdAt && updatedAt >= start && updatedAt < end) {
+        addEvent(`payment:${payment.id}:updated`, updatedAt, "payment", "Payment record updated", summary);
+      }
+    }
+    for (const provider of providers) {
+      const user = provider.get("userId") as { name?: string } | null;
+      addEvent(
+        `provider:${provider.id}:updated`,
+        provider.get("updatedAt") as Date,
+        "provider",
+        "Provider profile updated",
+        `${user?.name || "Provider"} · ${provider.get("verificationStatus")}`,
+      );
+    }
+    for (const category of categories) {
+      const createdAt = category.get("createdAt") as Date;
+      const updatedAt = category.get("updatedAt") as Date;
+      if (createdAt >= start && createdAt < end) {
+        addEvent(`category:${category.id}:created`, createdAt, "category", "Service category created", String(category.get("name")));
+      }
+      if (updatedAt > createdAt && updatedAt >= start && updatedAt < end) {
+        addEvent(`category:${category.id}:updated`, updatedAt, "category", "Service category updated", String(category.get("name")));
+      }
+    }
+    for (const notification of notifications) {
+      addEvent(
+        `notification:${notification.id}`,
+        notification.get("createdAt") as Date,
+        "notification",
+        String(notification.get("title")),
+        String(notification.get("body")),
+      );
+    }
+    const earliestLoggedAt = recordedEvents.length
+      ? recordedEvents[recordedEvents.length - 1].get("createdAt") as Date
+      : null;
+    const legacyEvents = earliestLoggedAt
+      ? events.filter((event) => new Date(event.timestamp) < earliestLoggedAt)
+      : events;
+    const allEvents = [...loggedEvents, ...legacyEvents].sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+    res.json({ events: allEvents });
+  }),
+);
+adminRouter.get(
   "/customers",
   asyncRoute(async (req, res) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const users = await User.find({ role: "customer" }).sort({ createdAt: -1 }).skip((page - 1) * 50).limit(50).select("name email phone role createdAt isActive");
     res.json(users.map((user) => userView(user)));
+  }),
+);
+adminRouter.post(
+  "/users",
+  asyncRoute(async (req, res) => {
+    const input = userRegistrationSchema.parse(req.body);
+    const email = input.email.toLowerCase();
+    const [existingUser, existingAdmin] = await Promise.all([
+      User.exists({ email }),
+      AdminAccount.exists({ email }),
+    ]);
+    if (existingUser || existingAdmin) {
+      res.status(409).json({ error: "An account already uses this email" });
+      return;
+    }
+    let providerDetails: {
+      address: string;
+      pincode: string;
+      categoryIds: string[];
+      skills: string[];
+      experienceYears: number;
+    } | undefined;
+    if (input.role === "provider") {
+      if (!input.address || !input.pincode || !input.categoryIds?.length) {
+        res.status(400).json({ error: "Providers must have an address, pincode, and at least one service category" });
+        return;
+      }
+      const categoryIds = [...new Set(input.categoryIds)];
+      const activeCategoryCount = await ServiceCategory.countDocuments({ _id: { $in: categoryIds }, isActive: true });
+      if (categoryIds.length !== input.categoryIds.length || activeCategoryCount !== categoryIds.length) {
+        res.status(400).json({ error: "Select valid, active service categories without duplicates" });
+        return;
+      }
+      providerDetails = {
+        address: input.address,
+        pincode: input.pincode,
+        categoryIds,
+        skills: input.skills || [],
+        experienceYears: input.experienceYears || 0,
+      };
+    }
+    const user = new User({
+      name: input.name,
+      email,
+      phone: input.phone,
+      passwordHash: "pending",
+      role: input.role,
+    });
+    await user.setPassword(input.password);
+    await user.save();
+    try {
+      if (providerDetails) {
+        await ProviderProfile.create({ userId: user._id, ...providerDetails });
+      } else {
+        await CustomerProfile.create({
+          userId: user._id,
+          address: input.address || "",
+          city: input.city || "",
+          pincode: input.pincode || "",
+        });
+      }
+    } catch (error) {
+      await User.deleteOne({ _id: user._id });
+      throw error;
+    }
+    await recordActivity(
+      input.role === "provider" ? "provider" : "account",
+      input.role === "provider" ? "Provider account created" : "Customer account created",
+      input.name,
+    );
+    res.status(201).json({ user: userView(user) });
   }),
 );
 adminRouter.get(
@@ -572,6 +823,12 @@ adminRouter.patch(
       res.status(404).json({ error: "Provider profile not found" });
       return;
     }
+    const providerUser = await User.findById(provider.get("userId")).select("name");
+    await recordActivity(
+      "provider",
+      "Provider verification updated",
+      `${providerUser?.get("name") || "Provider"} · ${input.status}`,
+    );
     await notify(provider.get("userId"), "Provider application updated", `Your provider status is ${input.status}.`);
     res.json(provider);
   }),
@@ -604,6 +861,7 @@ adminRouter.patch(
       res.status(409).json({ error: "Assign a provider before moving this booking forward" });
       return;
     }
+    const previousStatus = String(booking.get("status"));
     booking.set({
       status,
       ...(status === "Completed" ? { completedAt: new Date() } : {}),
@@ -614,6 +872,9 @@ adminRouter.patch(
       } : {}),
     });
     await booking.save();
+    if (previousStatus !== status) {
+      await recordActivity("booking", "Service request status updated", `${booking.get("bookingId")} · ${status}`);
+    }
     await notify(booking.get("customerId"), "Booking updated", `Request ${booking.get("bookingId")} is now ${status}.`, booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Job updated", `Request ${booking.get("bookingId")} is now ${status}.`, booking._id);
     res.json(await bookingView(booking, "admin"));
@@ -675,6 +936,11 @@ adminRouter.post(
       { bookingId: booking._id, providerId, assignedBy: req.auth!.id, status: "assigned" },
       { upsert: true },
     );
+    await recordActivity(
+      "booking",
+      previousProviderId && String(previousProviderId) !== providerId ? "Provider reassigned" : "Provider assigned",
+      `${booking.get("bookingId")} · ${providerUser.get("name")}`,
+    );
     await notify(providerId, "New job assigned", `Request ${booking.get("bookingId")} has been assigned to you.`, booking._id);
     await notify(booking.get("customerId"), "Provider assigned", `A provider has been assigned to ${booking.get("bookingId")}.`, booking._id);
     res.status(200).json(await bookingView(booking, "admin"));
@@ -697,6 +963,11 @@ adminRouter.patch(
       res.status(404).json({ error: "Booking not found" });
       return;
     }
+    await recordActivity(
+      "booking",
+      authorized ? "Contact sharing enabled" : "Contact sharing disabled",
+      String(booking.get("bookingId")),
+    );
     await notify(booking.get("customerId"), "Contact sharing updated", authorized ? "The admin authorized contact sharing for this booking." : "Contact sharing was disabled for this booking.", booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Contact sharing updated", authorized ? "The admin authorized contact sharing for this booking." : "Contact sharing was disabled for this booking.", booking._id);
     res.json(await bookingView(booking, "admin"));
@@ -711,7 +982,9 @@ adminRouter.post(
       icon: z.string().trim().max(40).optional(),
       description: z.string().trim().max(300).optional(),
     }).parse(req.body);
-    res.status(201).json(await ServiceCategory.create(category));
+    const createdCategory = await ServiceCategory.create(category);
+    await recordActivity("category", "Service category created", String(createdCategory.get("name")));
+    res.status(201).json(createdCategory);
   }),
 );
 adminRouter.get(
@@ -734,6 +1007,7 @@ adminRouter.patch(
       res.status(404).json({ error: "Category not found" });
       return;
     }
+    await recordActivity("category", "Service category updated", String(category.get("name")));
     res.json(category);
   }),
 );
@@ -757,6 +1031,11 @@ adminRouter.post(
       return;
     }
     const payment = await Payment.create({ bookingId: booking._id, customerId: booking.get("customerId"), amount });
+    await recordActivity(
+      "payment",
+      "Payment request created",
+      `${booking.get("bookingId")} · INR ${amount.toFixed(2)}`,
+    );
     await notify(booking.get("customerId"), "Payment request created", `A payment request for INR ${amount.toFixed(2)} is ready for booking ${booking.get("bookingId")}.`, booking._id);
     res.status(201).json(payment);
   }),
@@ -774,6 +1053,11 @@ adminRouter.patch(
       res.status(404).json({ error: "Payment not found" });
       return;
     }
+    await recordActivity(
+      "payment",
+      "Payment record updated",
+      `INR ${payment.get("amount")} · ${payment.get("status")}`,
+    );
     await notify(payment.get("customerId"), "Payment status updated", `Your payment record is now ${payment.get("status")}.`, payment.get("bookingId"));
     res.json(payment);
   }),
@@ -815,6 +1099,7 @@ messagesRouter.post(
       { bookingId: booking._id, customerId: booking.get("customerId"), providerId: isProvider ? input.participantId : null, adminId: req.auth!.id },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
+    await recordActivity("notification", "Conversation opened", String(booking.get("bookingId")));
     res.status(201).json(conversation);
   }),
 );
@@ -861,6 +1146,12 @@ messagesRouter.post(
       return;
     }
     const message = await Message.create({ conversationId: conversation._id, senderId: req.auth!.id, body });
+    const booking = await Booking.findById(conversation.get("bookingId")).select("bookingId");
+    await recordActivity(
+      "notification",
+      "Message sent",
+      `${booking?.get("bookingId") || "Service request"} · ${req.auth!.role}`,
+    );
     const recipient = req.auth!.role === "admin"
       ? (conversation.get("providerId") || conversation.get("customerId"))
       : conversation.get("adminId");

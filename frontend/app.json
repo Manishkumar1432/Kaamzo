@@ -1,17 +1,17 @@
 {
   "expo": {
     "name": "AioMitra",
-    "owner": "manish930424",
-    "slug": "aiomitra-home-services",
+    "owner": "manish1432",
+    "slug": "kaamzo-home-services",
     "scheme": "aiomitra",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "icon": "./assets/aiomitra-logo.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "softwareKeyboardLayoutMode": "resize",
       "package": "com.aiomitra.admin",
-      "versionCode": 3
+      "versionCode": 13
     },
     "plugins": [
       "expo-secure-store",
@@ -36,7 +36,7 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "251dc656-3be0-4319-a12b-6b11e93cef60"
+        "projectId": "0ebdad50-c639-4e9e-be52-2e3978cdebd2"
       }
     }
   }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Image, StyleSheet, View } from "react-native";
-import { Button, Card, Chip, Divider, Switch, Text, useTheme } from "react-native-paper";
+import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { Button, Card, Chip, Divider, IconButton, Switch, Text, useTheme } from "react-native-paper";
 import api, { errorMessage } from "../services/api";
 import { styles as shared } from "../components/Screen";
 import { colors } from "../theme";
@@ -31,10 +32,20 @@ export function useRequest<T>(url: string, deps: unknown[] = []) {
 }
 
 export function TopHeader({ eyebrow, title, detail }: { eyebrow: string; title: string; detail?: string }) {
+  const navigation = useNavigation();
   return (
     <View style={styles.header}>
-      <Text variant="labelLarge" style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text>
-      <Text variant="headlineSmall" style={shared.heading}>{title}</Text>
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="labelLarge" style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text>
+          <Text variant="headlineSmall" style={shared.heading}>{title}</Text>
+        </View>
+        <IconButton
+          icon="menu"
+          accessibilityLabel="Open navigation menu"
+          onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+        />
+      </View>
       {detail ? <Text style={shared.muted}>{detail}</Text> : null}
     </View>
   );
@@ -169,6 +180,7 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
 
 export const styles = StyleSheet.create({
   header: { gap: 4, paddingTop: 4, paddingBottom: 8 },
+  headerRow: { flexDirection: "row", alignItems: "center", marginRight: -8 },
   eyebrow: { color: colors.primary, fontWeight: "700", letterSpacing: 0.8 },
   heroShadow: { borderRadius: 22, backgroundColor: "#0B1F47", elevation: 5, shadowColor: colors.primary, shadowOpacity: 0.2, shadowOffset: { width: 0, height: 7 }, shadowRadius: 14 },
   heroBanner: { width: "100%", aspectRatio: 2, borderRadius: 22, overflow: "hidden" },

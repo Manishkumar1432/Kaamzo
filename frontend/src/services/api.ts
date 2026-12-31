@@ -2,7 +2,7 @@ import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 
 const api = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_API_URL || "https://kaamzo-9p7v.onrender.com/api",
+  baseURL: process.env.EXPO_PUBLIC_API_URL || "http://43.204.63.35:5000/api",
   timeout: 15000,
   headers: { "Content-Type": "application/json" },
 });

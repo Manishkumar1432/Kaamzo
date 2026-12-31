@@ -1,16 +1,20 @@
 import React from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ActivityIndicator, PaperProvider, useTheme } from "react-native-paper";
 import { DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { createDrawerNavigator } from "@react-navigation/drawer";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "./src/context/AuthContext";
 import { AppRefreshProvider, useAppRefresh } from "./src/context/AppRefreshContext";
 import { ThemeModeProvider, useThemeMode } from "./src/context/ThemeModeContext";
+import { AdminDrawerContent } from "./src/components/AdminDrawerContent";
 import { AdminAuthScreen } from "./src/screens/AdminAuthScreen";
 import { AdminCategoriesScreen } from "./src/screens/AdminCategoriesScreen";
 import { AdminCustomersScreen } from "./src/screens/AdminCustomersScreen";
+import { AdminActivityScreen } from "./src/screens/AdminActivityScreen";
 import { AdminOverviewScreen } from "./src/screens/AdminOverviewScreen";
 import { AdminToolsScreen } from "./src/screens/AdminToolsScreen";
 import { BookingsScreen } from "./src/screens/BookingsScreen";
@@ -23,10 +27,11 @@ import { appTheme, colors, darkTheme } from "./src/theme";
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
+const Drawer = createDrawerNavigator();
 const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   Overview: "grid-outline",
   Requests: "receipt-outline",
-  Providers: "people-outline",
+  Activity: "time-outline",
   Tools: "construct-outline",
   Profile: "person-circle-outline",
 };
@@ -55,10 +60,32 @@ function AdminTabs() {
     }}>
       <Tabs.Screen name="Overview" component={AdminOverviewScreen} options={{ title: "Overview", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Overview} size={24} color={color} /> }} />
       <Tabs.Screen name="Requests" component={BookingsScreen} options={{ title: "Requests", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Requests} size={24} color={color} /> }} />
-      <Tabs.Screen name="Providers" component={ProvidersScreen} options={{ title: "Providers", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Providers} size={24} color={color} /> }} />
+      <Tabs.Screen name="Activity" component={AdminActivityScreen} options={{ title: "Activity", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Activity} size={24} color={color} /> }} />
       <Tabs.Screen name="Tools" component={AdminToolsScreen} options={{ title: "Tools", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Tools} size={24} color={color} /> }} />
       <Tabs.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile", tabBarIcon: ({ color }) => <Ionicons name={tabIcons.Profile} size={24} color={color} /> }} />
     </Tabs.Navigator>
+  );
+}
+
+function AdminDrawer() {
+  return (
+    <Drawer.Navigator
+      drawerContent={(props) => <AdminDrawerContent {...props} />}
+      screenOptions={{
+        headerShown: false,
+        drawerType: "front",
+        drawerStyle: { width: 300 },
+        overlayColor: "rgba(15, 23, 42, 0.45)",
+      }}
+    >
+      <Drawer.Screen name="Workspace" component={AdminTabs} />
+      <Drawer.Screen name="Messages" component={MessagesScreen} />
+      <Drawer.Screen name="AdminPayments" component={PaymentsScreen} />
+      <Drawer.Screen name="AdminCategories" component={AdminCategoriesScreen} />
+      <Drawer.Screen name="Providers" component={ProvidersScreen} />
+      <Drawer.Screen name="AdminCustomers" component={AdminCustomersScreen} />
+      <Drawer.Screen name="Notifications" component={NotificationsScreen} />
+    </Drawer.Navigator>
   );
 }
 
@@ -84,14 +111,7 @@ function RootNavigation() {
     <NavigationContainer key={refreshNonce} theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user
-          ? <>
-            <Stack.Screen name="Workspace" component={AdminTabs} />
-            <Stack.Screen name="Messages" component={MessagesScreen} />
-            <Stack.Screen name="AdminPayments" component={PaymentsScreen} />
-            <Stack.Screen name="AdminCategories" component={AdminCategoriesScreen} />
-            <Stack.Screen name="AdminCustomers" component={AdminCustomersScreen} />
-            <Stack.Screen name="Notifications" component={NotificationsScreen} />
-          </>
+          ? <Stack.Screen name="Workspace" component={AdminDrawer} />
           : <Stack.Screen name="Auth" component={AdminAuthScreen} />}
       </Stack.Navigator>
     </NavigationContainer>
@@ -113,5 +133,5 @@ function AppContent() {
 }
 
 export default function App() {
-  return <ThemeModeProvider><AppContent /></ThemeModeProvider>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><ThemeModeProvider><AppContent /></ThemeModeProvider></GestureHandlerRootView>;
 }

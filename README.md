@@ -33,7 +33,7 @@ The Admin app has its own Expo configuration and Android package ID. Build it se
 - `/api/auth`: register, login, forgot-password request, profile, logout
 - `/api/categories`: list active service categories
 - `/api/bookings`: customer create/list/detail/cancel; provider assigned jobs and status updates
-- `/api/admin`: overview, customer/provider lists, provider verification, request filters, assignment, status, contact-sharing authorization
+- `/api/admin`: overview, date-filtered activity timeline, customer/provider lists, provider verification, request filters, assignment, status, contact-sharing authorization
 - `/api/messages`: role-scoped admin-customer/admin-provider conversations
 - `/api/notifications`: authenticated user's notifications
 - `/api/payments`: customer's payment records; admin quote/reconciliation routes are under `/api/admin`

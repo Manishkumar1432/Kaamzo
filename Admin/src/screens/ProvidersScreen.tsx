@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Button, Card, Chip, SegmentedButtons, Text } from "react-native-paper";
+import { AdminAccountForm } from "../components/AdminAccountForm";
 import api, { errorMessage } from "../services/api";
 import { EmptyState, LoadingState, Page } from "../components/Screen";
 import type { ProviderProfile } from "./screenTypes";
@@ -11,6 +12,7 @@ export function ProvidersScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("pending");
+  const [addingProvider, setAddingProvider] = useState(false);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -31,6 +33,10 @@ export function ProvidersScreen() {
   return (
     <Page>
       <TopHeader eyebrow="Admin workspace" title="Provider verification" detail="Review applications before providers can receive assignments." />
+      <Button mode="outlined" icon={addingProvider ? "close" : "account-plus-outline"} onPress={() => setAddingProvider((adding) => !adding)}>
+        {addingProvider ? "Cancel" : "Add service provider"}
+      </Button>
+      {addingProvider ? <AdminAccountForm role="provider" onCreated={() => void load()} /> : null}
       <SegmentedButtons value={filter} onValueChange={setFilter} buttons={[{ value: "pending", label: "Pending" }, { value: "verified", label: "Verified" }, { value: "all", label: "All" }]} />
       <ErrorBanner message={error} retry={() => void load()} />
       {loading ? <LoadingState /> : providers.length ? providers.map((provider) => (

@@ -152,6 +152,16 @@ const notificationSchema = new Schema(
   { timestamps: true },
 );
 
+const adminActivitySchema = new Schema(
+  {
+    type: { type: String, enum: ["account", "booking", "payment", "provider", "category", "notification"], required: true },
+    title: { type: String, required: true, maxlength: 120 },
+    description: { type: String, required: true, maxlength: 500 },
+  },
+  { timestamps: true },
+);
+adminActivitySchema.index({ createdAt: -1 });
+
 const conversationSchema = new Schema(
   {
     bookingId: { type: Schema.Types.ObjectId, ref: "Booking", required: true },
@@ -192,6 +202,7 @@ export const ServiceCategory = mongoose.models.ServiceCategory || mongoose.model
 export const Booking = mongoose.models.Booking || mongoose.model("Booking", bookingSchema);
 export const ProviderAssignment = mongoose.models.ProviderAssignment || mongoose.model("ProviderAssignment", providerAssignmentSchema);
 export const Notification = mongoose.models.Notification || mongoose.model("Notification", notificationSchema);
+export const AdminActivity = mongoose.models.AdminActivity || mongoose.model("AdminActivity", adminActivitySchema);
 export const Conversation = mongoose.models.Conversation || mongoose.model("Conversation", conversationSchema);
 export const Message = mongoose.models.Message || mongoose.model("Message", messageSchema);
 export const Payment = mongoose.models.Payment || mongoose.model("Payment", paymentSchema);
