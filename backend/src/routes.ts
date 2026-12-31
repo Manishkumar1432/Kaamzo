@@ -30,6 +30,7 @@ const asyncRoute = (handler: AsyncHandler): RequestHandler => (req, res, next) =
 };
 const idSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid identifier");
 type AdminActivityType = "account" | "booking" | "payment" | "provider" | "category" | "notification";
+type AdminActivityEntityType = "account" | "booking" | "payment" | "provider" | "category" | "conversation" | "message";
 const userRegistrationSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(254),
@@ -62,8 +63,18 @@ async function notify(userId: unknown, title: string, body: string, bookingId?: 
   await Notification.create({ userId, title, body, bookingId: bookingId || null });
 }
 
-async function recordActivity(type: AdminActivityType, title: string, description: string): Promise<void> {
-  await AdminActivity.create({ type, title, description });
+async function recordActivity(
+  type: AdminActivityType,
+  title: string,
+  description: string,
+  entity?: { type: AdminActivityEntityType; id: unknown },
+): Promise<void> {
+  await AdminActivity.create({
+    type,
+    title,
+    description,
+    ...(entity ? { entityType: entity.type, entityId: entity.id } : {}),
+  });
 }
 
 function userView(user: any, role?: Role): Record<string, unknown> {
@@ -86,6 +97,8 @@ async function bookingView(booking: any, viewerRole: Role): Promise<Record<strin
     imageUrl: booking.imageUrl,
     status: booking.status,
     createdAt: booking.createdAt,
+    updatedAt: booking.updatedAt,
+    completedAt: booking.completedAt || null,
   };
   if (viewerRole === "customer" || viewerRole === "admin") {
     output.customerSatisfied = booking.customerSatisfied ?? null;
@@ -166,6 +179,7 @@ authRouter.post(
       input.role === "provider" ? "provider" : "account",
       input.role === "provider" ? "Provider account registered" : "Customer account registered",
       input.name,
+      { type: "account", id: user._id },
     );
     res.status(201).json({ token: tokenFor(String(user._id), input.role), user: userView(user) });
   }),
@@ -306,6 +320,7 @@ authRouter.patch(
         req.auth!.role === "provider" ? "provider" : "account",
         `${req.auth!.role === "provider" ? "Provider" : req.auth!.role === "customer" ? "Customer" : "Admin"} profile updated`,
         String(user.get("name")),
+        { type: "account", id: user._id },
       );
     }
     res.json({ user: user ? userView(user, req.auth!.role) : null, profile });
@@ -359,7 +374,7 @@ bookingRouter.post(
       bookingId: `KZ-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
       customerId: req.auth!.id,
     });
-    await recordActivity("booking", "Service request created", booking.bookingId);
+    await recordActivity("booking", "Service request created", booking.bookingId, { type: "booking", id: booking._id });
     await notify(req.auth!.id, "Request received", `Your service request ${booking.bookingId} is pending review.`, booking._id);
     const adminIds = await AdminAccount.find({ isActive: true }).distinct("_id");
     await Notification.insertMany(adminIds.map((userId) => ({
@@ -424,7 +439,7 @@ bookingRouter.post(
       res.status(409).json({ error: "This booking can no longer be cancelled" });
       return;
     }
-    await recordActivity("booking", "Service request cancelled", String(booking.get("bookingId")));
+    await recordActivity("booking", "Service request cancelled", String(booking.get("bookingId")), { type: "booking", id: booking._id });
     await notify(booking.get("customerId"), "Request cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Job cancelled", `Request ${booking.get("bookingId")} was cancelled.`, booking._id);
     const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
@@ -478,6 +493,7 @@ bookingRouter.post(
       "notification",
       "Customer feedback received",
       `${booking.get("bookingId")} · ${input.rating}/5 stars`,
+      { type: "booking", id: booking._id },
     );
     const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
     const satisfaction = input.satisfied ? "Satisfied" : "Not satisfied";
@@ -542,6 +558,7 @@ bookingRouter.patch(
       "booking",
       "Service request status updated",
       `${booking.get("bookingId")} · ${input.status}`,
+      { type: "booking", id: booking._id },
     );
     if (input.status === "In Progress" || input.status === "Completed") {
       emitBookingStatusToCustomer(String(booking.get("customerId")), String(booking._id), input.status);
@@ -595,14 +612,25 @@ adminRouter.get(
     const end = new Date(Date.UTC(year, month - 1, day + 1) + input.data.timezoneOffset * 60_000);
     const inRange = { $gte: start, $lt: end };
     const recordedEvents = await AdminActivity.find({ createdAt: inRange })
-      .select("type title description createdAt")
+      .select("type title description createdAt entityType entityId")
       .sort({ createdAt: -1 });
+    const olderBookingIds = [...new Set(recordedEvents
+      .filter((event) => event.get("type") === "booking" && !event.get("entityId"))
+      .map((event) => String(event.get("description")).split(" · ")[0]))];
+    const olderBookings = olderBookingIds.length
+      ? await Booking.find({ bookingId: { $in: olderBookingIds } }).select("bookingId")
+      : [];
+    const olderBookingReferences = new Map(olderBookings.map((booking) => [String(booking.get("bookingId")), String(booking._id)]));
     const loggedEvents = recordedEvents.map((event) => ({
       id: event.id,
       timestamp: (event.get("createdAt") as Date).toISOString(),
       type: event.get("type") as AdminActivityType,
       title: String(event.get("title")),
       description: String(event.get("description")),
+      entityType: (event.get("entityType") as AdminActivityEntityType | null) || null,
+      entityId: event.get("entityId")
+        ? String(event.get("entityId"))
+        : olderBookingReferences.get(String(event.get("description")).split(" · ")[0]) || null,
     }));
     const [users, bookings, payments, providers, categories, notifications] = await Promise.all([
       User.find({ role: { $in: ["customer", "provider"] }, createdAt: inRange }).select("name role createdAt"),
@@ -621,9 +649,32 @@ adminRouter.get(
       }).select("title body createdAt"),
     ]);
 
-    const events: Array<{ id: string; timestamp: string; type: AdminActivityType; title: string; description: string }> = [];
-    const addEvent = (id: string, timestamp: Date, type: AdminActivityType, title: string, description: string) => {
-      events.push({ id, timestamp: timestamp.toISOString(), type, title, description });
+    const events: Array<{
+      id: string;
+      timestamp: string;
+      type: AdminActivityType;
+      title: string;
+      description: string;
+      entityType: AdminActivityEntityType | null;
+      entityId: string | null;
+    }> = [];
+    const addEvent = (
+      id: string,
+      timestamp: Date,
+      type: AdminActivityType,
+      title: string,
+      description: string,
+      entity?: { type: AdminActivityEntityType; id: unknown },
+    ) => {
+      events.push({
+        id,
+        timestamp: timestamp.toISOString(),
+        type,
+        title,
+        description,
+        entityType: entity?.type || null,
+        entityId: entity?.id ? String(entity.id) : null,
+      });
     };
     for (const user of users) {
       const role = user.get("role") as string;
@@ -633,6 +684,7 @@ adminRouter.get(
         "account",
         role === "provider" ? "Provider account created" : "Customer account created",
         String(user.get("name")),
+        { type: "account", id: user._id },
       );
     }
     for (const booking of bookings) {
@@ -649,6 +701,7 @@ adminRouter.get(
           "booking",
           "Service request created",
           `${bookingId} · ${category?.name || "Home service"} · ${customer?.name || "Customer"}`,
+          { type: "booking", id: booking._id },
         );
       }
       if (updatedAt > createdAt && updatedAt >= start && updatedAt < end) {
@@ -658,6 +711,7 @@ adminRouter.get(
           "booking",
           "Service request updated",
           `${bookingId} · ${booking.get("status")}${provider?.name ? ` · ${provider.name}` : ""}`,
+          { type: "booking", id: booking._id },
         );
       }
       const feedbackAt = booking.get("feedbackSubmittedAt") as Date | null;
@@ -668,6 +722,7 @@ adminRouter.get(
           "notification",
           "Customer feedback received",
           `${bookingId} · ${booking.get("customerRating")}/5 stars`,
+          { type: "booking", id: booking._id },
         );
       }
     }
@@ -678,10 +733,10 @@ adminRouter.get(
       const bookingId = booking?.bookingId || "Service request";
       const summary = `${bookingId} · INR ${payment.get("amount")} · ${payment.get("status")}`;
       if (createdAt >= start && createdAt < end) {
-        addEvent(`payment:${payment.id}:created`, createdAt, "payment", "Payment request created", summary);
+        addEvent(`payment:${payment.id}:created`, createdAt, "payment", "Payment request created", summary, { type: "payment", id: payment._id });
       }
       if (updatedAt > createdAt && updatedAt >= start && updatedAt < end) {
-        addEvent(`payment:${payment.id}:updated`, updatedAt, "payment", "Payment record updated", summary);
+        addEvent(`payment:${payment.id}:updated`, updatedAt, "payment", "Payment record updated", summary, { type: "payment", id: payment._id });
       }
     }
     for (const provider of providers) {
@@ -692,16 +747,17 @@ adminRouter.get(
         "provider",
         "Provider profile updated",
         `${user?.name || "Provider"} · ${provider.get("verificationStatus")}`,
+        { type: "provider", id: provider._id },
       );
     }
     for (const category of categories) {
       const createdAt = category.get("createdAt") as Date;
       const updatedAt = category.get("updatedAt") as Date;
       if (createdAt >= start && createdAt < end) {
-        addEvent(`category:${category.id}:created`, createdAt, "category", "Service category created", String(category.get("name")));
+        addEvent(`category:${category.id}:created`, createdAt, "category", "Service category created", String(category.get("name")), { type: "category", id: category._id });
       }
       if (updatedAt > createdAt && updatedAt >= start && updatedAt < end) {
-        addEvent(`category:${category.id}:updated`, updatedAt, "category", "Service category updated", String(category.get("name")));
+        addEvent(`category:${category.id}:updated`, updatedAt, "category", "Service category updated", String(category.get("name")), { type: "category", id: category._id });
       }
     }
     for (const notification of notifications) {
@@ -711,6 +767,7 @@ adminRouter.get(
         "notification",
         String(notification.get("title")),
         String(notification.get("body")),
+        notification.get("bookingId") ? { type: "booking", id: notification.get("bookingId") } : undefined,
       );
     }
     const earliestLoggedAt = recordedEvents.length
@@ -798,6 +855,7 @@ adminRouter.post(
       input.role === "provider" ? "provider" : "account",
       input.role === "provider" ? "Provider account created" : "Customer account created",
       input.name,
+      { type: "account", id: user._id },
     );
     res.status(201).json({ user: userView(user) });
   }),
@@ -828,6 +886,7 @@ adminRouter.patch(
       "provider",
       "Provider verification updated",
       `${providerUser?.get("name") || "Provider"} · ${input.status}`,
+      { type: "provider", id: provider.get("userId") },
     );
     await notify(provider.get("userId"), "Provider application updated", `Your provider status is ${input.status}.`);
     res.json(provider);
@@ -873,7 +932,12 @@ adminRouter.patch(
     });
     await booking.save();
     if (previousStatus !== status) {
-      await recordActivity("booking", "Service request status updated", `${booking.get("bookingId")} · ${status}`);
+      await recordActivity(
+        "booking",
+        "Service request status updated",
+        `${booking.get("bookingId")} · ${status}`,
+        { type: "booking", id: booking._id },
+      );
     }
     await notify(booking.get("customerId"), "Booking updated", `Request ${booking.get("bookingId")} is now ${status}.`, booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Job updated", `Request ${booking.get("bookingId")} is now ${status}.`, booking._id);
@@ -940,6 +1004,7 @@ adminRouter.post(
       "booking",
       previousProviderId && String(previousProviderId) !== providerId ? "Provider reassigned" : "Provider assigned",
       `${booking.get("bookingId")} · ${providerUser.get("name")}`,
+      { type: "booking", id: booking._id },
     );
     await notify(providerId, "New job assigned", `Request ${booking.get("bookingId")} has been assigned to you.`, booking._id);
     await notify(booking.get("customerId"), "Provider assigned", `A provider has been assigned to ${booking.get("bookingId")}.`, booking._id);
@@ -967,6 +1032,7 @@ adminRouter.patch(
       "booking",
       authorized ? "Contact sharing enabled" : "Contact sharing disabled",
       String(booking.get("bookingId")),
+      { type: "booking", id: booking._id },
     );
     await notify(booking.get("customerId"), "Contact sharing updated", authorized ? "The admin authorized contact sharing for this booking." : "Contact sharing was disabled for this booking.", booking._id);
     if (booking.get("providerId")) await notify(booking.get("providerId"), "Contact sharing updated", authorized ? "The admin authorized contact sharing for this booking." : "Contact sharing was disabled for this booking.", booking._id);
@@ -983,7 +1049,12 @@ adminRouter.post(
       description: z.string().trim().max(300).optional(),
     }).parse(req.body);
     const createdCategory = await ServiceCategory.create(category);
-    await recordActivity("category", "Service category created", String(createdCategory.get("name")));
+    await recordActivity(
+      "category",
+      "Service category created",
+      String(createdCategory.get("name")),
+      { type: "category", id: createdCategory._id },
+    );
     res.status(201).json(createdCategory);
   }),
 );
@@ -1007,7 +1078,12 @@ adminRouter.patch(
       res.status(404).json({ error: "Category not found" });
       return;
     }
-    await recordActivity("category", "Service category updated", String(category.get("name")));
+    await recordActivity(
+      "category",
+      "Service category updated",
+      String(category.get("name")),
+      { type: "category", id: category._id },
+    );
     res.json(category);
   }),
 );
@@ -1035,6 +1111,7 @@ adminRouter.post(
       "payment",
       "Payment request created",
       `${booking.get("bookingId")} · INR ${amount.toFixed(2)}`,
+      { type: "payment", id: payment._id },
     );
     await notify(booking.get("customerId"), "Payment request created", `A payment request for INR ${amount.toFixed(2)} is ready for booking ${booking.get("bookingId")}.`, booking._id);
     res.status(201).json(payment);
@@ -1057,6 +1134,7 @@ adminRouter.patch(
       "payment",
       "Payment record updated",
       `INR ${payment.get("amount")} · ${payment.get("status")}`,
+      { type: "payment", id: payment._id },
     );
     await notify(payment.get("customerId"), "Payment status updated", `Your payment record is now ${payment.get("status")}.`, payment.get("bookingId"));
     res.json(payment);
@@ -1099,7 +1177,12 @@ messagesRouter.post(
       { bookingId: booking._id, customerId: booking.get("customerId"), providerId: isProvider ? input.participantId : null, adminId: req.auth!.id },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
-    await recordActivity("notification", "Conversation opened", String(booking.get("bookingId")));
+    await recordActivity(
+      "notification",
+      "Conversation opened",
+      String(booking.get("bookingId")),
+      { type: "conversation", id: conversation._id },
+    );
     res.status(201).json(conversation);
   }),
 );
@@ -1151,6 +1234,7 @@ messagesRouter.post(
       "notification",
       "Message sent",
       `${booking?.get("bookingId") || "Service request"} · ${req.auth!.role}`,
+      { type: "message", id: message._id },
     );
     const recipient = req.auth!.role === "admin"
       ? (conversation.get("providerId") || conversation.get("customerId"))

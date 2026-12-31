@@ -157,6 +157,8 @@ const adminActivitySchema = new Schema(
     type: { type: String, enum: ["account", "booking", "payment", "provider", "category", "notification"], required: true },
     title: { type: String, required: true, maxlength: 120 },
     description: { type: String, required: true, maxlength: 500 },
+    entityType: { type: String, enum: ["account", "booking", "payment", "provider", "category", "conversation", "message"], default: null },
+    entityId: { type: Schema.Types.ObjectId, default: null },
   },
   { timestamps: true },
 );

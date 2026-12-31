@@ -20,6 +20,8 @@ Kaamzo has separate Expo apps for customers/providers and administrators. Custom
 7. Run the separate admin app with `npm run dev:admin`. To override its API URL, copy `Admin/.env.example` to `Admin/.env` and set `EXPO_PUBLIC_API_URL`.
 8. Create the first admin via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in the backend environment, then `npm run seed:admin -w backend`. Public registration permits customer/provider roles only; administrator accounts can sign in only in the Admin app.
 
+For production deployments, run `npm run build:api` from the repository root before starting or restarting the API with `npm run start:api`. The server runs the compiled `backend/dist` output, so deploying source changes without rebuilding can leave new routes unavailable.
+
 The API listens on port 4000 by default. `GET /api/health` is a database-aware health check. The first call to `GET /api/categories` creates the standard service categories if the collection is empty.
 
 ## Android build
