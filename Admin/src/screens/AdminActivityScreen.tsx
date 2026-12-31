@@ -3,6 +3,7 @@ import { Image, View } from "react-native";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, Chip, Divider, IconButton, Text, useTheme } from "react-native-paper";
+import { createNativeStackNavigator, NativeStackScreenProps } from "@react-navigation/native-stack";
 import { EmptyState, LoadingState, Page } from "../components/Screen";
 import api, { errorMessage } from "../services/api";
 import { useRequest, TopHeader, ErrorBanner, styles } from "./shared";
@@ -18,6 +19,12 @@ type ActivityItem = {
 };
 
 type ActivityResponse = { events: ActivityItem[] };
+type ActivityStackParamList = {
+  ActivityFeed: undefined;
+  ActivityDetail: { event: ActivityItem };
+};
+const ActivityStack = createNativeStackNavigator<ActivityStackParamList>();
+
 type ActivityBooking = {
   id: string;
   bookingId: string;
@@ -60,11 +67,19 @@ function dateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function AdminActivityScreen() {
+export function AdminActivityNavigator() {
+  return (
+    <ActivityStack.Navigator screenOptions={{ headerShown: false }}>
+      <ActivityStack.Screen name="ActivityFeed" component={ActivityFeedScreen} />
+      <ActivityStack.Screen name="ActivityDetail" component={ActivityEventDetail} />
+    </ActivityStack.Navigator>
+  );
+}
+
+function ActivityFeedScreen({ navigation }: NativeStackScreenProps<ActivityStackParamList, "ActivityFeed">) {
   const theme = useTheme();
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [pickerVisible, setPickerVisible] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<ActivityItem | null>(null);
   const selectedDateKey = dateKey(selectedDate);
   const activity = useRequest<ActivityResponse>(
     `/admin/activity?date=${selectedDateKey}&timezoneOffset=${selectedDate.getTimezoneOffset()}`,
@@ -85,10 +100,6 @@ export function AdminActivityScreen() {
   function onDateChange(event: DateTimePickerEvent, date?: Date) {
     setPickerVisible(false);
     if (event.type === "set" && date) setSelectedDate(date);
-  }
-
-  if (selectedEvent) {
-    return <ActivityEventDetail event={selectedEvent} onBack={() => setSelectedEvent(null)} />;
   }
 
   return (
@@ -121,7 +132,11 @@ export function AdminActivityScreen() {
       {activity.loading ? <LoadingState /> : activity.data?.events.length ? (
         <View style={{ gap: 10 }}>
           {activity.data.events.map((item) => (
-            <Card key={item.id} style={styles.bookingCard} onPress={() => setSelectedEvent(item)}>
+            <Card
+              key={item.id}
+              style={styles.bookingCard}
+              onPress={() => navigation.navigate("ActivityDetail", { event: item })}
+            >
               <Card.Content style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
                 <View style={{
                   width: 40,
@@ -152,7 +167,8 @@ export function AdminActivityScreen() {
   );
 }
 
-function ActivityEventDetail({ event, onBack }: { event: ActivityItem; onBack: () => void }) {
+function ActivityEventDetail({ route, navigation }: NativeStackScreenProps<ActivityStackParamList, "ActivityDetail">) {
+  const { event } = route.params;
   const [booking, setBooking] = useState<ActivityBooking | null>(null);
   const [loading, setLoading] = useState(Boolean(event.entityType === "booking" && event.entityId));
   const [error, setError] = useState("");
@@ -177,7 +193,7 @@ function ActivityEventDetail({ event, onBack }: { event: ActivityItem; onBack: (
   return (
     <Page>
       <View style={styles.between}>
-        <IconButton icon="arrow-left" accessibilityLabel="Back to activity" onPress={onBack} />
+        <IconButton icon="arrow-left" accessibilityLabel="Back to activity" onPress={() => navigation.goBack()} />
         <Text variant="titleLarge" style={{ flex: 1, fontWeight: "700" }}>Activity details</Text>
       </View>
       <Card style={styles.bookingCard}>

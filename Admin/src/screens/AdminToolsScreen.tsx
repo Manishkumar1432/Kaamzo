@@ -8,6 +8,7 @@ const tools = [
   { title: "Admin conversations", detail: "Coordinate with customers and providers", route: "Messages" },
   { title: "Payments", detail: "Create quotes and reconcile payment records", route: "AdminPayments" },
   { title: "Service categories", detail: "Add, rename, and activate service types", route: "AdminCategories" },
+  { title: "Providers", detail: "Review applications and manage service providers", route: "Providers" },
   { title: "Customers", detail: "View customer account and contact details", route: "AdminCustomers" },
   { title: "Notifications", detail: "Review account and booking updates", route: "Notifications" },
 ];
