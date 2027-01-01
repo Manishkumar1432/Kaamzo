@@ -33,6 +33,11 @@ function formatBookingDate(value: string) {
   });
 }
 
+function jobUpdatedAt(booking: Booking) {
+  const timestamp = Date.parse(booking.updatedAt || "");
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
 export function ProviderJobsScreen() {
   const result = useRequest<{ verificationStatus: string; availability: string; jobs: Booking[] }>("/bookings/provider/jobs");
   const [error, setError] = useState("");
@@ -40,14 +45,26 @@ export function ProviderJobsScreen() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [view, setView] = useState<JobsView>("list");
+  const [completionBookingId, setCompletionBookingId] = useState("");
+  const [chargedAmount, setChargedAmount] = useState("");
+  const [savingBookingId, setSavingBookingId] = useState("");
   useFocusEffect(useCallback(() => { void result.reload(true); }, [result.reload]));
 
-  async function update(booking: Booking, status: string) {
+  async function update(booking: Booking, status: string, providerChargedAmount?: number) {
     setError("");
+    setSavingBookingId(booking.id);
     try {
-      await api.patch(`/bookings/provider/jobs/${booking.id}/status`, { status });
+      await api.patch(`/bookings/provider/jobs/${booking.id}/status`, {
+        status,
+        ...(providerChargedAmount !== undefined ? { providerChargedAmount } : {}),
+      });
+      if (status === "Completed") {
+        setCompletionBookingId("");
+        setChargedAmount("");
+      }
       await result.reload(true);
     } catch (reason) { setError(errorMessage(reason)); }
+    finally { setSavingBookingId(""); }
   }
   if (result.loading) return <LoadingState />;
   const data = result.data;
@@ -75,6 +92,13 @@ export function ProviderJobsScreen() {
       return searchable.includes(normalizedQuery);
     })
     .sort((a, b) => (bookingDateKey(a.preferredDate) || "9999-12-31").localeCompare(bookingDateKey(b.preferredDate) || "9999-12-31"));
+  const stackedJobs = [...filteredJobs].sort((a, b) => {
+    const aIsNew = a.status === "Provider Assigned";
+    const bIsNew = b.status === "Provider Assigned";
+    if (aIsNew !== bIsNew) return aIsNew ? -1 : 1;
+    if (aIsNew) return jobUpdatedAt(b) - jobUpdatedAt(a);
+    return (bookingDateKey(a.preferredDate) || "9999-12-31").localeCompare(bookingDateKey(b.preferredDate) || "9999-12-31");
+  });
   const scheduleGroups = filteredJobs.reduce<Array<{ key: string; label: string; jobs: Booking[] }>>((groups, booking) => {
     const key = bookingDateKey(booking.preferredDate) || "unknown";
     const lastGroup = groups[groups.length - 1];
@@ -84,6 +108,8 @@ export function ProviderJobsScreen() {
   }, []);
 
   function renderJob(booking: Booking) {
+    const amountValue = Number(chargedAmount);
+    const validChargedAmount = Number.isFinite(amountValue) && amountValue > 0 && amountValue <= 10_000_000;
     return (
       <Card key={booking.id} style={styles.bookingCard}><Card.Content style={{ gap: 9 }}>
         <View style={styles.between}><Text variant="titleMedium" style={{ fontWeight: "700" }}>{booking.category?.name || "Home service"}</Text><Chip compact>{booking.status}</Chip></View>
@@ -91,11 +117,45 @@ export function ProviderJobsScreen() {
         <Text style={styles.mutedSmall}>{booking.address}, {booking.landmark || booking.city} · {booking.pincode}</Text>
         {booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name}{booking.customer.phone ? ` · ${booking.customer.phone}` : " · contact via admin"}</Text> : <Text style={styles.mutedSmall}>Coordinate with the admin for customer communication.</Text>}
         <Text style={styles.mutedSmall}>{formatBookingDate(booking.preferredDate)} · {booking.preferredTime}</Text>
+        {booking.providerChargedAmount != null ? <Text style={styles.body}>Amount charged: INR {booking.providerChargedAmount.toFixed(2)}</Text> : null}
         {typeof booking.customerRating === "number" ? <Text style={styles.body}>Customer rating: {booking.customerRating}/5 ★</Text> : null}
         {booking.customerReview ? <Text style={styles.body}>Customer review: {booking.customerReview}</Text> : null}
-        {booking.status === "Provider Assigned" ? <Button mode="contained" onPress={() => void update(booking, "Accepted")}>Accept job</Button> : null}
-        {booking.status === "Accepted" ? <Button mode="contained" onPress={() => void update(booking, "In Progress")}>Start job</Button> : null}
-        {booking.status === "In Progress" ? <Button mode="contained" onPress={() => void update(booking, "Completed")}>Mark completed</Button> : null}
+        {booking.status === "Provider Assigned" ? <Button mode="contained" disabled={Boolean(savingBookingId)} loading={savingBookingId === booking.id} onPress={() => void update(booking, "Accepted")}>Accept job</Button> : null}
+        {booking.status === "Accepted" ? <Button mode="contained" disabled={Boolean(savingBookingId)} loading={savingBookingId === booking.id} onPress={() => void update(booking, "In Progress")}>Start job</Button> : null}
+        {booking.status === "In Progress" ? completionBookingId === booking.id ? (
+          <View style={{ gap: 8 }}>
+            <TextInput
+              mode="outlined"
+              label="Amount charged (INR) · required"
+              value={chargedAmount}
+              onChangeText={setChargedAmount}
+              keyboardType="decimal-pad"
+            />
+            <Text style={styles.mutedSmall}>Enter the final service charge before completing this job.</Text>
+            <Button
+              mode="contained"
+              disabled={!validChargedAmount || Boolean(savingBookingId)}
+              loading={savingBookingId === booking.id}
+              onPress={() => void update(booking, "Completed", amountValue)}
+            >
+              Confirm amount & complete
+            </Button>
+            <Button
+              disabled={Boolean(savingBookingId)}
+              onPress={() => { setCompletionBookingId(""); setChargedAmount(""); }}
+            >
+              Cancel
+            </Button>
+          </View>
+        ) : (
+          <Button
+            mode="contained"
+            disabled={Boolean(savingBookingId)}
+            onPress={() => { setCompletionBookingId(booking.id); setChargedAmount(""); }}
+          >
+            Mark completed
+          </Button>
+        ) : null}
       </Card.Content></Card>
     );
   }
@@ -139,7 +199,7 @@ export function ProviderJobsScreen() {
         ]}
       />
       {filteredJobs.length ? view === "list"
-        ? filteredJobs.map(renderJob)
+        ? stackedJobs.map(renderJob)
         : scheduleGroups.map((group) => (
           <View key={group.key} style={{ gap: 8 }}>
             <Text variant="titleMedium" style={{ fontWeight: "700" }}>{group.label}</Text>

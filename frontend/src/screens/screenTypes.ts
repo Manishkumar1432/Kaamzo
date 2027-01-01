@@ -10,11 +10,17 @@ export type Booking = {
   pincode: string;
   preferredDate: string;
   preferredTime: string;
+  updatedAt?: string;
   imageUrl: string;
   status: string;
+  providerChargedAmount?: number | null;
+  providerChargedAt?: string | null;
   customerRating?: number | null;
   customerReview?: string | null;
   feedbackSubmittedAt?: string | null;
+  reportedPaidAmount?: number | null;
+  reportedPaidAt?: string | null;
+  reportedPaymentVerifiedAt?: string | null;
   customerSatisfied?: boolean | null;
   provider?: { name: string; email?: string; phone?: string } | null;
   customer?: { name: string; email?: string; phone?: string } | null;

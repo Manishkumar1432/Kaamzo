@@ -99,8 +99,8 @@ android {
         applicationId 'com.aiomitra.admin'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 13
-        versionName "1.0.2"
+        versionCode 14
+        versionName "1.0.3"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -151,7 +151,8 @@ gradle.taskGraph.whenReady { taskGraph ->
     def releaseBuildRequested = taskGraph.allTasks.any { task ->
         task.project == project && task.name in ['bundleRelease', 'assembleRelease']
     }
-    if (releaseBuildRequested && !hasReleaseKeystore) {
+    // EAS injects the release signing config before Gradle runs; local builds need keystore.properties.
+    if (releaseBuildRequested && !hasReleaseKeystore && System.getenv("EAS_BUILD") != "true") {
         throw new GradleException("Release signing requires android/keystore.properties.")
     }
 }

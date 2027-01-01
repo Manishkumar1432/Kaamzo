@@ -55,6 +55,7 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
   const [satisfied, setSatisfied] = useState<boolean | null>(null);
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState("");
+  const [amountPaid, setAmountPaid] = useState("");
   const [savingFeedback, setSavingFeedback] = useState(false);
 
   async function cancelBooking() {
@@ -74,11 +75,12 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
   }
 
   async function submitFeedback() {
-    if (satisfied === null || rating < 1) return;
+    const amountPaidValue = Number(amountPaid);
+    if (satisfied === null || rating < 1 || !Number.isFinite(amountPaidValue) || amountPaidValue <= 0 || amountPaidValue > 10_000_000) return;
     setSavingFeedback(true);
     setError("");
     try {
-      await api.post(`/bookings/${booking.id}/feedback`, { satisfied, rating, review: review.trim() });
+      await api.post(`/bookings/${booking.id}/feedback`, { satisfied, rating, review: review.trim(), amountPaid: amountPaidValue });
       onChanged?.();
     } catch (requestError) { setError(errorMessage(requestError)); }
     finally { setSavingFeedback(false); }
@@ -99,12 +101,18 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
         <Text style={styles.mutedSmall}>◷ {new Date(booking.preferredDate).toLocaleDateString()} · {booking.preferredTime}</Text>
         {booking.imageUrl ? <Image source={{ uri: booking.imageUrl }} style={styles.bookingImage} /> : null}
         {booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name}{booking.provider.phone ? ` · ${booking.provider.phone}` : " · contact via admin"}</Text> : null}
+        {booking.providerChargedAmount != null ? <Text style={styles.body}>Provider charge: INR {booking.providerChargedAmount.toFixed(2)}</Text> : null}
         {allowCancel && booking.status === "Completed" ? (
           booking.feedbackSubmittedAt ? (
             <View style={{ gap: 4 }}>
               <Text variant="titleSmall">Your feedback</Text>
               <Text style={styles.body}>{booking.customerSatisfied ? "Satisfied" : "Not satisfied"} · {"★".repeat(booking.customerRating || 0)}{"☆".repeat(5 - (booking.customerRating || 0))}</Text>
               {booking.customerReview ? <Text style={styles.body}>{booking.customerReview}</Text> : null}
+              {booking.reportedPaidAmount != null ? (
+                <Text style={styles.mutedSmall}>
+                  Amount reported paid: INR {booking.reportedPaidAmount.toFixed(2)} · {booking.reportedPaymentVerifiedAt ? "Verified" : "Awaiting admin verification"}
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View style={{ gap: 8 }}>
@@ -129,6 +137,14 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                 multiline
                 numberOfLines={3}
                 maxLength={1000}
+              />
+              <TextInput
+                mode="outlined"
+                label="Amount you paid (INR)"
+                placeholder="Enter the amount paid"
+                value={amountPaid}
+                onChangeText={setAmountPaid}
+                keyboardType="decimal-pad"
               />
               {satisfied === true ? (
                 <View style={{ gap: 8 }}>
@@ -165,7 +181,12 @@ export function BookingCard({ booking, allowCancel, onChanged }: { booking: Book
                   </Card>
                 </View>
               ) : null}
-              <Button mode="contained" disabled={satisfied === null || rating < 1 || savingFeedback} loading={savingFeedback} onPress={() => void submitFeedback()}>
+              <Button
+                mode="contained"
+                disabled={satisfied === null || rating < 1 || !Number.isFinite(Number(amountPaid)) || Number(amountPaid) <= 0 || Number(amountPaid) > 10_000_000 || savingFeedback}
+                loading={savingFeedback}
+                onPress={() => void submitFeedback()}
+              >
                 Submit feedback
               </Button>
             </View>

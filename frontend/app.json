@@ -4,14 +4,14 @@
     "owner": "manish1432",
     "slug": "kaamzo-home-services",
     "scheme": "aiomitra",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "icon": "./assets/aiomitra-logo.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "softwareKeyboardLayoutMode": "resize",
       "package": "com.aiomitra.admin",
-      "versionCode": 13
+      "versionCode": 14
     },
     "plugins": [
       "expo-secure-store",

@@ -99,12 +99,17 @@ async function bookingView(booking: any, viewerRole: Role): Promise<Record<strin
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
     completedAt: booking.completedAt || null,
+    providerChargedAmount: booking.providerChargedAmount ?? null,
+    providerChargedAt: booking.providerChargedAt || null,
   };
   if (viewerRole === "customer" || viewerRole === "admin") {
     output.customerSatisfied = booking.customerSatisfied ?? null;
     output.customerRating = booking.customerRating ?? null;
     output.customerReview = booking.customerReview || "";
     output.feedbackSubmittedAt = booking.feedbackSubmittedAt || null;
+    output.reportedPaidAmount = booking.reportedPaidAmount ?? null;
+    output.reportedPaidAt = booking.reportedPaidAt || null;
+    output.reportedPaymentVerifiedAt = booking.reportedPaymentVerifiedAt || null;
   }
   if (viewerRole === "provider") {
     output.customerRating = booking.customerRating ?? null;
@@ -469,6 +474,7 @@ bookingRouter.post(
       satisfied: z.boolean(),
       rating: z.number().int().min(1).max(5),
       review: z.string().trim().max(1000).optional(),
+      amountPaid: z.number().positive().max(10_000_000).optional(),
     }).parse(req.body);
     const bookingId = idSchema.parse(req.params.id);
     const booking = await Booking.findOneAndUpdate(
@@ -484,6 +490,11 @@ bookingRouter.post(
           customerRating: input.rating,
           customerReview: input.review || "",
           feedbackSubmittedAt: new Date(),
+          ...(input.amountPaid !== undefined ? {
+            reportedPaidAmount: input.amountPaid,
+            reportedPaidAt: new Date(),
+            reportedPaymentVerifiedAt: null,
+          } : {}),
         },
       },
       { new: true },
@@ -504,7 +515,7 @@ bookingRouter.post(
     await recordActivity(
       "notification",
       "Customer feedback received",
-      `${booking.get("bookingId")} · ${input.rating}/5 stars`,
+      `${booking.get("bookingId")} · ${input.rating}/5 stars${input.amountPaid !== undefined ? ` · INR ${input.amountPaid.toFixed(2)} reported paid` : ""}`,
       { type: "booking", id: booking._id },
     );
     const admins = await AdminAccount.find({ isActive: true }).distinct("_id");
@@ -512,7 +523,7 @@ bookingRouter.post(
     await Notification.insertMany(admins.map((userId) => ({
       userId,
       title: "Customer feedback received",
-      body: `Request ${booking.get("bookingId")}: ${satisfaction}, ${input.rating}/5 stars.`,
+      body: `Request ${booking.get("bookingId")}: ${satisfaction}, ${input.rating}/5 stars${input.amountPaid !== undefined ? `, INR ${input.amountPaid.toFixed(2)} reported paid` : ""}.`,
       bookingId: booking._id,
     })));
     res.json(await bookingView(booking, "customer"));
@@ -546,7 +557,13 @@ bookingRouter.patch(
   "/provider/jobs/:id/status",
   allowRoles("provider"),
   asyncRoute(async (req, res) => {
-    const input = z.object({ status: z.enum(["Accepted", "In Progress", "Completed"]) }).parse(req.body);
+    const input = z.object({
+      status: z.enum(["Accepted", "In Progress", "Completed"]),
+      providerChargedAmount: z.number().positive().max(10_000_000).optional(),
+    }).refine((value) => value.status !== "Completed" || value.providerChargedAmount !== undefined, {
+      message: "Enter the amount charged before completing the job",
+      path: ["providerChargedAmount"],
+    }).parse(req.body);
     const previousStatus: Record<typeof input.status, string> = {
       Accepted: "Provider Assigned",
       "In Progress": "Accepted",
@@ -555,7 +572,16 @@ bookingRouter.patch(
     const bookingId = idSchema.parse(req.params.id);
     const booking = await Booking.findOneAndUpdate(
       { _id: bookingId, providerId: req.auth!.id, status: previousStatus[input.status] },
-      { $set: { status: input.status, ...(input.status === "Completed" ? { completedAt: new Date() } : {}) } },
+      {
+        $set: {
+          status: input.status,
+          ...(input.status === "Completed" ? {
+            completedAt: new Date(),
+            providerChargedAmount: input.providerChargedAmount,
+            providerChargedAt: new Date(),
+          } : {}),
+        },
+      },
       { new: true },
     );
     if (!booking) {
@@ -875,7 +901,9 @@ adminRouter.post(
 adminRouter.get(
   "/providers",
   asyncRoute(async (req, res) => {
-    const filter = typeof req.query.verificationStatus === "string" ? { verificationStatus: req.query.verificationStatus } : {};
+    const filter: Record<string, string> = {};
+    if (typeof req.query.verificationStatus === "string") filter.verificationStatus = req.query.verificationStatus;
+    if (typeof req.query.pincode === "string") filter.pincode = req.query.pincode.trim();
     const profiles = await ProviderProfile.find(filter).populate("userId", "name email phone isActive").populate("categoryIds", "name");
     res.json(profiles);
   }),
@@ -975,6 +1003,10 @@ adminRouter.post(
     }
     if (!providerUser || !providerProfile || providerProfile.get("verificationStatus") !== "verified") {
       res.status(400).json({ error: "Only active, verified providers may be assigned" });
+      return;
+    }
+    if (String(providerProfile.get("pincode") || "").trim() !== String(booking.get("pincode") || "").trim()) {
+      res.status(400).json({ error: "Provider PIN code must match the booking PIN code" });
       return;
     }
     if (providerProfile.get("availability") !== "available") {
@@ -1127,6 +1159,63 @@ adminRouter.post(
     );
     await notify(booking.get("customerId"), "Payment request created", `A payment request for INR ${amount.toFixed(2)} is ready for booking ${booking.get("bookingId")}.`, booking._id);
     res.status(201).json(payment);
+  }),
+);
+adminRouter.post(
+  "/bookings/:id/confirm-reported-payment",
+  asyncRoute(async (req, res) => {
+    const booking = await Booking.findById(idSchema.parse(req.params.id));
+    if (!booking) {
+      res.status(404).json({ error: "Booking not found" });
+      return;
+    }
+    const amount = Number(booking.get("reportedPaidAmount"));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      res.status(409).json({ error: "This booking has no reported payment amount to verify" });
+      return;
+    }
+    if (booking.get("reportedPaymentVerifiedAt")) {
+      res.status(409).json({ error: "This reported payment has already been verified" });
+      return;
+    }
+
+    let payment = await Payment.findOne({ bookingId: booking._id });
+    if (payment) {
+      const sameAmount = Math.abs(Number(payment.get("amount")) - amount) < 0.005;
+      if (!sameAmount) {
+        res.status(409).json({ error: "The reported amount differs from the existing payment record. Reconcile it in Payments first." });
+        return;
+      }
+      if (payment.get("status") !== "paid" && payment.get("status") !== "pending") {
+        res.status(409).json({ error: "Only a pending payment can be confirmed from this report" });
+        return;
+      }
+      if (payment.get("status") === "pending") {
+        payment.set("status", "paid");
+        await payment.save();
+      }
+    } else {
+      payment = await Payment.create({
+        bookingId: booking._id,
+        customerId: booking.get("customerId"),
+        amount,
+        status: "paid",
+      });
+    }
+
+    booking.set("reportedPaymentVerifiedAt", new Date());
+    await booking.save();
+    await recordActivity(
+      "payment",
+      "Customer-reported payment verified",
+      `${booking.get("bookingId")} · INR ${amount.toFixed(2)}`,
+      { type: "payment", id: payment._id },
+    );
+    await notify(booking.get("customerId"), "Payment confirmed", `Your reported payment of INR ${amount.toFixed(2)} for ${booking.get("bookingId")} has been verified.`, booking._id);
+    if (booking.get("providerId")) {
+      await notify(booking.get("providerId"), "Payment confirmed", `A payment of INR ${amount.toFixed(2)} for ${booking.get("bookingId")} has been confirmed.`, booking._id);
+    }
+    res.json({ booking: await bookingView(booking, "admin"), payment });
   }),
 );
 adminRouter.patch(

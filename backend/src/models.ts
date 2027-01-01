@@ -121,6 +121,8 @@ const bookingSchema = new Schema(
     imageUrl: { type: String, default: "" },
     status: { type: String, enum: BOOKING_STATUSES, default: "Pending", index: true },
     providerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    providerChargedAmount: { type: Number, min: 0, default: null },
+    providerChargedAt: { type: Date, default: null },
     contactSharingAuthorized: { type: Boolean, default: false },
     contactSharingAuthorizedBy: { type: Schema.Types.ObjectId, default: null },
     contactSharingAuthorizedAt: { type: Date, default: null },
@@ -130,6 +132,9 @@ const bookingSchema = new Schema(
     customerRating: { type: Number, min: 1, max: 5, default: null },
     customerReview: { type: String, trim: true, maxlength: 1000, default: "" },
     feedbackSubmittedAt: { type: Date, default: null },
+    reportedPaidAmount: { type: Number, min: 0, default: null },
+    reportedPaidAt: { type: Date, default: null },
+    reportedPaymentVerifiedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

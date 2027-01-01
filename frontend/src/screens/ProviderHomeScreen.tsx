@@ -14,6 +14,11 @@ function formatCurrency(amount: number, currency: string) {
   return currency === "INR" ? `₹${formattedAmount}` : `${formattedAmount} ${currency}`;
 }
 
+function jobUpdatedAt(booking: Booking) {
+  const timestamp = Date.parse(booking.updatedAt || "");
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
 export function ProviderHomeScreen() {
   const { user } = useAuth();
   const theme = useTheme();
@@ -36,7 +41,13 @@ export function ProviderHomeScreen() {
   const averageRating = ratingCount && typeof average === "number" ? average.toFixed(1) : null;
   const upcomingJobs = jobList
     .filter((job) => !["Completed", "Cancelled"].includes(job.status))
-    .sort((a, b) => new Date(a.preferredDate).getTime() - new Date(b.preferredDate).getTime())
+    .sort((a, b) => {
+      const aIsNew = a.status === "Provider Assigned";
+      const bIsNew = b.status === "Provider Assigned";
+      if (aIsNew !== bIsNew) return aIsNew ? -1 : 1;
+      if (aIsNew) return jobUpdatedAt(b) - jobUpdatedAt(a);
+      return new Date(a.preferredDate).getTime() - new Date(b.preferredDate).getTime();
+    })
     .slice(0, 2);
   const recentNotifications = notifications.data?.slice(0, 2) || [];
   const unreadNotifications = notifications.data?.filter((item) => !item.readAt).length || 0;

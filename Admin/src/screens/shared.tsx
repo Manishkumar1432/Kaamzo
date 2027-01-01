@@ -64,9 +64,14 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
   const [providerId, setProviderId] = useState("");
   const [status, setStatus] = useState(booking.status);
   const [sharing, setSharing] = useState(Boolean(booking.contactSharingAuthorized));
+  const [reportedPaymentVerifiedAt, setReportedPaymentVerifiedAt] = useState(booking.reportedPaymentVerifiedAt || null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const pendingStatus = ["Pending", "Under Review"].includes(status);
+  const matchingProviders = providers.filter((provider) =>
+    provider.pincode.trim() === booking.pincode.trim()
+    && provider.categoryIds.some((category) => category.name === booking.category?.name),
+  );
 
   async function cancelBooking() {
     try {
@@ -77,12 +82,12 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
 
   async function loadProviders() {
     try {
-      const response = await api.get("/admin/providers?verificationStatus=verified");
+      const response = await api.get(`/admin/providers?verificationStatus=verified&pincode=${encodeURIComponent(booking.pincode.trim())}`);
       setProviders(response.data as ProviderProfile[]);
     } catch (requestError) { setError(errorMessage(requestError)); }
   }
   async function assign() {
-    if (!providerId) return;
+    if (!matchingProviders.some((provider) => provider.userId._id === providerId)) return;
     setSaving(true);
     setError("");
     try {
@@ -107,6 +112,16 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
       await api.patch(`/admin/bookings/${booking.id}/contact-sharing`, { authorized: value });
       onChanged?.();
     } catch (requestError) { setSharing(!value); setError(errorMessage(requestError)); }
+  }
+  async function confirmReportedPayment() {
+    setSaving(true);
+    setError("");
+    try {
+      const response = await api.post(`/admin/bookings/${booking.id}/confirm-reported-payment`);
+      setReportedPaymentVerifiedAt(response.data.booking.reportedPaymentVerifiedAt);
+      onChanged?.();
+    } catch (requestError) { setError(errorMessage(requestError)); }
+    finally { setSaving(false); }
   }
 
   return (
@@ -137,11 +152,39 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
         ])}>Cancel request</Button> : null}
         {admin && booking.customer ? <Text style={styles.body}>Customer: {booking.customer.name} · {booking.customer.phone} · {booking.customer.email}</Text> : null}
         {admin && booking.provider ? <Text style={styles.body}>Provider: {booking.provider.name} · {booking.provider.phone}</Text> : null}
+        {admin && booking.providerChargedAmount != null ? <Text style={styles.body}>Provider charged: INR {booking.providerChargedAmount.toFixed(2)}</Text> : null}
         {admin && booking.status === "Completed" ? (
           <View style={{ gap: 4 }}>
             <Text variant="titleSmall">Customer feedback</Text>
             {booking.feedbackSubmittedAt
-              ? <Text style={styles.body}>{booking.customerSatisfied ? "Satisfied" : "Not satisfied"} · {"★".repeat(booking.customerRating || 0)}{"☆".repeat(5 - (booking.customerRating || 0))}</Text>
+              ? (
+                <>
+                  <Text style={styles.body}>{booking.customerSatisfied ? "Satisfied" : "Not satisfied"} · {"★".repeat(booking.customerRating || 0)}{"☆".repeat(5 - (booking.customerRating || 0))}</Text>
+                  {booking.reportedPaidAmount != null ? (
+                    <View style={{ gap: 4 }}>
+                      <Text style={styles.body}>Customer reported paid: INR {booking.reportedPaidAmount.toFixed(2)}</Text>
+                      {reportedPaymentVerifiedAt
+                        ? <Chip compact style={{ alignSelf: "flex-start" }}>Payment verified</Chip>
+                        : <Button
+                          compact
+                          mode="contained"
+                          disabled={saving}
+                          loading={saving}
+                          onPress={() => Alert.alert(
+                            "Verify reported payment",
+                            `Customer reports INR ${booking.reportedPaidAmount?.toFixed(2)} paid. Confirm only after verifying that the payment was received.`,
+                            [
+                              { text: "Cancel", style: "cancel" },
+                              { text: "Confirm received", onPress: () => void confirmReportedPayment() },
+                            ],
+                          )}
+                        >
+                          Confirm payment received
+                        </Button>}
+                    </View>
+                  ) : null}
+                </>
+              )
               : <Text style={styles.mutedSmall}>Not submitted yet</Text>}
           </View>
         ) : null}
@@ -161,13 +204,14 @@ export function BookingCard({ booking, admin, allowCancel, onChanged }: { bookin
             </View>
             {expanded ? (
               <View style={{ gap: 8 }}>
-                <Text variant="labelLarge">Verified providers for this job</Text>
-                {providers.filter((provider) => provider.categoryIds.some((category) => category.name === booking.category?.name)).map((provider) => (
+                <Text variant="labelLarge">Verified providers for this PIN code and service</Text>
+                {matchingProviders.map((provider) => (
                   <Chip key={provider.userId._id} selected={providerId === provider.userId._id} onPress={() => setProviderId(provider.userId._id)}>
                     {provider.userId.name} · {provider.availability}
                   </Chip>
                 ))}
-                <Button mode="contained" disabled={!providerId || saving} loading={saving} onPress={assign}>Confirm assignment</Button>
+                {!matchingProviders.length ? <Text style={shared.muted}>No verified provider matches this PIN code and service.</Text> : null}
+                <Button mode="contained" disabled={!matchingProviders.some((provider) => provider.userId._id === providerId) || saving} loading={saving} onPress={assign}>Confirm assignment</Button>
               </View>
             ) : null}
           </>
