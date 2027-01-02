@@ -206,6 +206,18 @@ const paymentSchema = new Schema(
   { timestamps: true },
 );
 
+const providerPayoutSchema = new Schema(
+  {
+    bookingId: { type: Schema.Types.ObjectId, ref: "Booking", required: true, unique: true },
+    providerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    amount: { type: Number, required: true, min: 0 },
+    currency: { type: String, default: "INR" },
+    paidAt: { type: Date, required: true, default: Date.now },
+    paidBy: { type: Schema.Types.ObjectId, ref: "AdminAccount", required: true },
+  },
+  { timestamps: true },
+);
+
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
 export const AdminAccount = mongoose.models.AdminAccount || mongoose.model("AdminAccount", adminAccountSchema);
 export const CustomerProfile = mongoose.models.CustomerProfile || mongoose.model("CustomerProfile", customerProfileSchema);
@@ -218,6 +230,7 @@ export const AdminActivity = mongoose.models.AdminActivity || mongoose.model("Ad
 export const Conversation = mongoose.models.Conversation || mongoose.model("Conversation", conversationSchema);
 export const Message = mongoose.models.Message || mongoose.model("Message", messageSchema);
 export const Payment = mongoose.models.Payment || mongoose.model("Payment", paymentSchema);
+export const ProviderPayout = mongoose.models.ProviderPayout || mongoose.model("ProviderPayout", providerPayoutSchema);
 
 export type AuthUser = { id: string; role: Role; issuedAt?: number };
 export type Id = Types.ObjectId;

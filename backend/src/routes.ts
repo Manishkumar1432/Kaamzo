@@ -15,6 +15,7 @@ import {
   Notification,
   Payment,
   ProviderAssignment,
+  ProviderPayout,
   ProviderProfile,
   Role,
   ServiceCategory,
@@ -906,6 +907,144 @@ adminRouter.get(
     if (typeof req.query.pincode === "string") filter.pincode = req.query.pincode.trim();
     const profiles = await ProviderProfile.find(filter).populate("userId", "name email phone isActive").populate("categoryIds", "name");
     res.json(profiles);
+  }),
+);
+adminRouter.get(
+  "/providers/:id/payouts",
+  asyncRoute(async (req, res) => {
+    const providerId = idSchema.parse(req.params.id);
+    const [providerUser, profile] = await Promise.all([
+      User.findOne({ _id: providerId, role: "provider" }).select("name email phone isActive createdAt"),
+      ProviderProfile.findOne({ userId: providerId })
+        .select("+bankName +accountHolderName +bankAccountNumber +ifscCode +paymentMobileNumber")
+        .populate("categoryIds", "name"),
+    ]);
+    if (!providerUser || !profile) {
+      res.status(404).json({ error: "Provider profile not found" });
+      return;
+    }
+
+    const bookings = await Booking.find({ providerId }).sort({ createdAt: -1 }).limit(200)
+      .populate("categoryId", "name")
+      .populate("customerId", "name email phone");
+    const payouts = await ProviderPayout.find({ providerId, bookingId: { $in: bookings.map((booking) => booking._id) } });
+    const payoutsByBooking = new Map(payouts.map((payout) => [String(payout.get("bookingId")), payout]));
+
+    res.json({
+      provider: {
+        id: String(providerUser._id),
+        name: providerUser.get("name"),
+        email: providerUser.get("email"),
+        phone: providerUser.get("phone"),
+        isActive: providerUser.get("isActive"),
+        createdAt: providerUser.get("createdAt"),
+        address: profile.get("address"),
+        pincode: profile.get("pincode"),
+        skills: profile.get("skills"),
+        experienceYears: profile.get("experienceYears"),
+        avatarUrl: profile.get("avatarUrl"),
+        bankName: profile.get("bankName"),
+        accountHolderName: profile.get("accountHolderName"),
+        bankAccountNumber: profile.get("bankAccountNumber"),
+        ifscCode: profile.get("ifscCode"),
+        paymentMobileNumber: profile.get("paymentMobileNumber"),
+        availability: profile.get("availability"),
+        verificationStatus: profile.get("verificationStatus"),
+        completedJobs: profile.get("completedJobs"),
+        categories: profile.get("categoryIds"),
+      },
+      jobs: bookings.map((booking) => {
+        const payout = payoutsByBooking.get(String(booking._id));
+        const category = booking.get("categoryId");
+        const customer = booking.get("customerId");
+        return {
+          id: String(booking._id),
+          bookingId: booking.get("bookingId"),
+          category: category && typeof category === "object" && "name" in category ? category.name : "",
+          description: booking.get("description"),
+          address: booking.get("address"),
+          city: booking.get("city"),
+          landmark: booking.get("landmark"),
+          pincode: booking.get("pincode"),
+          preferredDate: booking.get("preferredDate"),
+          preferredTime: booking.get("preferredTime"),
+          status: booking.get("status"),
+          createdAt: booking.get("createdAt"),
+          completedAt: booking.get("completedAt"),
+          providerChargedAmount: booking.get("providerChargedAmount"),
+          providerChargedAt: booking.get("providerChargedAt"),
+          customer: customer && typeof customer === "object" && "name" in customer
+            ? { name: customer.name, email: customer.email, phone: customer.phone }
+            : null,
+          payout: payout ? {
+            amount: payout.get("amount"),
+            currency: payout.get("currency"),
+            paidAt: payout.get("paidAt"),
+          } : null,
+        };
+      }),
+    });
+  }),
+);
+adminRouter.post(
+  "/providers/:id/payouts/:bookingId",
+  asyncRoute(async (req, res) => {
+    const providerId = idSchema.parse(req.params.id);
+    const bookingId = idSchema.parse(req.params.bookingId);
+    const booking = await Booking.findOne({ _id: bookingId, providerId });
+    if (!booking) {
+      res.status(404).json({ error: "Provider booking not found" });
+      return;
+    }
+    const payoutProfile = await ProviderProfile.findOne({ userId: providerId })
+      .select("+bankAccountNumber +ifscCode +paymentMobileNumber");
+    if (!payoutProfile) {
+      res.status(404).json({ error: "Provider profile not found" });
+      return;
+    }
+    const hasBankDetails = Boolean(payoutProfile.get("bankAccountNumber") && payoutProfile.get("ifscCode"));
+    if (!hasBankDetails && !payoutProfile.get("paymentMobileNumber")) {
+      res.status(409).json({ error: "Add valid bank or payment mobile details before recording a payout" });
+      return;
+    }
+    if (booking.get("status") !== "Completed") {
+      res.status(409).json({ error: "Only completed jobs can be paid" });
+      return;
+    }
+    const amount = Number(booking.get("providerChargedAmount"));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      res.status(409).json({ error: "This job has no valid provider charge amount" });
+      return;
+    }
+    if (await ProviderPayout.exists({ bookingId })) {
+      res.status(409).json({ error: "This job has already been paid" });
+      return;
+    }
+
+    let payout;
+    try {
+      payout = await ProviderPayout.create({
+        bookingId,
+        providerId,
+        amount,
+        paidBy: req.auth!.id,
+      });
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === 11000) {
+        res.status(409).json({ error: "This job has already been paid" });
+        return;
+      }
+      throw error;
+    }
+
+    await recordActivity(
+      "payment",
+      "Provider payout recorded",
+      `${booking.get("bookingId")} · INR ${amount.toFixed(2)}`,
+      { type: "payment", id: payout._id },
+    );
+    await notify(providerId, "Job payment sent", `INR ${amount.toFixed(2)} was recorded as paid for ${booking.get("bookingId")}.`, booking._id);
+    res.status(201).json(payout);
   }),
 );
 adminRouter.patch(

@@ -27,6 +27,48 @@ export type Booking = {
   contactSharingAuthorized?: boolean;
 };
 export type ProviderProfile = { userId: { _id: string; name: string; phone: string; email: string }; pincode: string; verificationStatus: string; availability: string; categoryIds: Array<{ _id: string; name: string }>; completedJobs: number };
+export type ProviderPayoutDetails = {
+  provider: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    isActive: boolean;
+    createdAt: string;
+    address: string;
+    pincode: string;
+    skills: string[];
+    experienceYears: number;
+    bankName: string;
+    accountHolderName: string;
+    bankAccountNumber: string;
+    ifscCode: string;
+    paymentMobileNumber: string;
+    availability: string;
+    verificationStatus: string;
+    completedJobs: number;
+    categories: Array<{ _id: string; name: string }>;
+  };
+  jobs: Array<{
+    id: string;
+    bookingId: string;
+    category: string;
+    description: string;
+    address: string;
+    city: string;
+    landmark: string;
+    pincode: string;
+    preferredDate: string;
+    preferredTime: string;
+    status: string;
+    createdAt: string;
+    completedAt: string | null;
+    providerChargedAmount: number | null;
+    providerChargedAt: string | null;
+    customer: { name: string; email: string; phone: string } | null;
+    payout: { amount: number; currency: string; paidAt: string } | null;
+  }>;
+};
 export type Conversation = { _id: string; bookingId: { bookingId: string }; customerId: string; providerId?: string | null };
 export type Message = { _id: string; senderId: string; body: string; createdAt: string };
 export type UserNotification = { _id: string; title: string; body: string; readAt: string | null; createdAt: string };
