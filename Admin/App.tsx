@@ -19,13 +19,14 @@ import { AdminOverviewScreen } from "./src/screens/AdminOverviewScreen";
 import { BookingsScreen } from "./src/screens/BookingsScreen";
 import { MessagesScreen } from "./src/screens/MessagesScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
-import { PaymentsScreen } from "./src/screens/PaymentsScreen";
+import { AdminPaymentsNavigator } from "./src/screens/PaymentsNavigator";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ProvidersScreen } from "./src/screens/ProvidersScreen";
+import type { AdminTabsParamList } from "./src/screens/screenTypes";
 import { appTheme, colors, darkTheme } from "./src/theme";
 
 const Stack = createNativeStackNavigator();
-const Tabs = createBottomTabNavigator();
+const Tabs = createBottomTabNavigator<AdminTabsParamList>();
 const Drawer = createDrawerNavigator();
 const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   Overview: "grid-outline",
@@ -86,7 +87,7 @@ function AdminDrawer() {
     >
       <Drawer.Screen name="Workspace" component={AdminTabs} />
       <Drawer.Screen name="Messages" component={MessagesScreen} />
-      <Drawer.Screen name="AdminPayments" component={PaymentsScreen} />
+      <Drawer.Screen name="AdminPayments" component={AdminPaymentsNavigator} />
       <Drawer.Screen name="AdminCategories" component={AdminCategoriesScreen} />
       <Drawer.Screen name="Providers" component={ProvidersScreen} />
       <Drawer.Screen name="AdminCustomers" component={AdminCustomersScreen} />

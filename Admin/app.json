@@ -1,15 +1,19 @@
+
 {
   "expo": {
     "name": "AioMitra Admin",
+    "owner": "manish930424",
     "slug": "aiomitra-admin",
     "scheme": "aiomitra-admin",
     "version": "1.0.0",
-    "icon": "./assets/aiomitra-logo.png",
     "orientation": "portrait",
+    "icon": "./assets/aiomitra-logo.png",
     "userInterfaceStyle": "light",
+
     "android": {
       "package": "com.aiomitra.admin"
     },
+
     "plugins": [
       "expo-secure-store",
       "expo-status-bar",
@@ -24,6 +28,7 @@
       ],
       "@react-native-community/datetimepicker"
     ],
+
     "extra": {
       "eas": {
         "projectId": "70d8266e-3872-426d-84ed-4ba2ca88945f"

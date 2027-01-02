@@ -57,6 +57,15 @@ export function ErrorBanner({ message, retry }: { message: string; retry?: () =>
   return <Card style={[styles.errorCard, { backgroundColor: theme.dark ? "#3B1D25" : "#FFF0F0", borderColor: theme.dark ? "#7F2938" : "#FAD1D1" }]}><Card.Content style={styles.inline}><Text style={{ color: theme.colors.error, flex: 1 }}>{message}</Text>{retry ? <Button compact onPress={retry}>Retry</Button> : null}</Card.Content></Card>;
 }
 
+export function PaymentStatusChip({ status }: { status: string }) {
+  const palette = status === "Completed"
+    ? { backgroundColor: "#E8F7EE", color: "#155E36" }
+    : status === "Cancelled"
+      ? { backgroundColor: "#FEE4E2", color: "#B42332" }
+      : { backgroundColor: "#FFF4DB", color: "#6B4E00" };
+  return <Chip compact style={{ backgroundColor: palette.backgroundColor }} textStyle={{ color: palette.color }}>{status}</Chip>;
+}
+
 export function BookingCard({ booking, admin, allowCancel, onChanged }: { booking: Booking; admin?: boolean; allowCancel?: boolean; onChanged?: () => void }) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);
@@ -268,7 +277,7 @@ export const styles = StyleSheet.create({
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   errorCard: { borderRadius: 16, backgroundColor: "#FFF0F0", borderWidth: 1, borderColor: "#FAD1D1" },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  metric: { width: "48%", borderRadius: 18, elevation: 1 },
+  metric: { width: "31%", borderRadius: 18, elevation: 1 },
   metricValue: { color: colors.primary, fontWeight: "800" },
   bookingImage: { width: "100%", height: 160, borderRadius: 14 },
   messageBubble: { alignSelf: "flex-start", maxWidth: "90%", borderRadius: 14, padding: 12, gap: 5 },

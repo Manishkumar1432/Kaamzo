@@ -69,6 +69,17 @@ export type ProviderPayoutDetails = {
     payout: { amount: number; currency: string; paidAt: string } | null;
   }>;
 };
+export type AdminPaymentsStackParamList = {
+  Payments: undefined;
+  ProviderPayoutDetails: { providerId: string };
+};
+export type AdminRequestStatusFilter = "all" | "pending" | "active" | "completed" | "cancelled";
+export type AdminTabsParamList = {
+  Overview: undefined;
+  Requests: { statusFilter?: AdminRequestStatusFilter } | undefined;
+  Activity: undefined;
+  Profile: undefined;
+};
 export type Conversation = { _id: string; bookingId: { bookingId: string }; customerId: string; providerId?: string | null };
 export type Message = { _id: string; senderId: string; body: string; createdAt: string };
 export type UserNotification = { _id: string; title: string; body: string; readAt: string | null; createdAt: string };

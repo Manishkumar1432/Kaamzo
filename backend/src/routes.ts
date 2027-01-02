@@ -82,6 +82,13 @@ function userView(user: any, role?: Role): Record<string, unknown> {
   return { id: user._id, name: user.name, email: user.email, phone: user.phone, role: role || user.role };
 }
 
+function searchTermConditions(query: string, fields: string[]): Record<string, unknown>[] {
+  return query.split(/\s+/).filter(Boolean).map((term) => {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return { $or: fields.map((field) => ({ [field]: new RegExp(escaped, "i") })) };
+  });
+}
+
 async function bookingView(booking: any, viewerRole: Role): Promise<Record<string, unknown>> {
   const category = await ServiceCategory.findById(booking.categoryId).select("name icon");
   const output: Record<string, unknown> = {
@@ -627,6 +634,118 @@ adminRouter.get(
       assignedJobs: count("Provider Assigned") + count("Accepted") + count("In Progress"),
       completedJobs: count("Completed"), cancelledJobs: count("Cancelled"),
       revenue: revenue[0]?.total || 0,
+    });
+  }),
+);
+adminRouter.get(
+  "/search",
+  asyncRoute(async (req, res) => {
+    const input = z.object({
+      q: z.string().trim().min(2).max(80),
+      page: z.coerce.number().int().min(1).max(100).default(1),
+    }).safeParse(req.query);
+    if (!input.success) {
+      res.status(400).json({ error: "Enter at least 2 characters to search" });
+      return;
+    }
+
+    const { q, page } = input.data;
+    const pageSize = 20;
+    const skip = (page - 1) * pageSize;
+    const userTerms = searchTermConditions(q, ["name", "email", "phone"]);
+    const customerProfileTerms = searchTermConditions(q, ["address", "city", "pincode"]);
+    const categoryTerms = searchTermConditions(q, ["name", "slug", "description"]);
+    const providerTerms = searchTermConditions(q, ["pincode", "address", "skills", "verificationStatus", "availability"]);
+
+    const [matchingUsers, matchingProviders, matchingCustomerProfiles, matchingCategories] = await Promise.all([
+      User.find({ role: { $in: ["customer", "provider"] }, $and: userTerms }).select("_id").limit(500),
+      User.find({ role: "provider", $and: userTerms }).select("_id").limit(500),
+      CustomerProfile.find({ $and: customerProfileTerms }).select("userId").limit(500),
+      ServiceCategory.find({ $and: categoryTerms }).select("_id").limit(500),
+    ]);
+    const userIds = [...matchingUsers.map((user) => user._id), ...matchingCustomerProfiles.map((profile) => profile.get("userId"))];
+    const providerUserIds = matchingProviders.map((user) => user._id);
+    const categoryIds = matchingCategories.map((category) => category._id);
+    const bookingSearchTerms = q.split(/\s+/).filter(Boolean).map((term) => {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return {
+        $or: [
+          ...["bookingId", "description", "address", "city", "landmark", "pincode", "preferredTime", "status"]
+            .map((field) => ({ [field]: new RegExp(escaped, "i") })),
+          ...(categoryIds.length ? [{ categoryId: { $in: categoryIds } }] : []),
+          ...(userIds.length ? [{ customerId: { $in: userIds } }, { providerId: { $in: userIds } }] : []),
+        ],
+      };
+    });
+
+    const [customers, providers, bookings, services] = await Promise.all([
+      User.find({
+        role: "customer",
+        $or: [
+          { $and: userTerms },
+          ...(matchingCustomerProfiles.length ? [{ _id: { $in: matchingCustomerProfiles.map((profile) => profile.get("userId")) } }] : []),
+        ],
+      })
+        .sort({ createdAt: -1 }).skip(skip).limit(pageSize + 1).select("name email phone createdAt"),
+      ProviderProfile.find({
+        $or: [
+          { $and: providerTerms },
+          ...(providerUserIds.length ? [{ userId: { $in: providerUserIds } }] : []),
+          ...(categoryIds.length ? [{ categoryIds: { $in: categoryIds } }] : []),
+        ],
+      })
+        .populate("userId", "name email phone isActive")
+        .populate("categoryIds", "name")
+        .sort({ createdAt: -1 }).skip(skip).limit(pageSize + 1),
+      Booking.find({ $and: bookingSearchTerms })
+        .sort({ createdAt: -1 }).skip(skip).limit(pageSize + 1)
+        .populate("categoryId", "name icon")
+        .populate("customerId", "name email phone")
+        .populate("providerId", "name email phone"),
+      ServiceCategory.find({ $and: categoryTerms })
+        .sort({ name: 1 }).skip(skip).limit(pageSize + 1),
+    ]);
+    const customerProfiles = await CustomerProfile.find({ userId: { $in: customers.slice(0, pageSize).map((customer) => customer._id) } })
+      .select("userId address city pincode");
+    const customerProfilesByUser = new Map(customerProfiles.map((profile) => [String(profile.get("userId")), profile]));
+
+    res.json({
+      customers: customers.slice(0, pageSize).map((customer) => {
+        const profile = customerProfilesByUser.get(String(customer._id));
+        return {
+          ...userView(customer, "customer"),
+          address: profile?.get("address") || "",
+          city: profile?.get("city") || "",
+          pincode: profile?.get("pincode") || "",
+        };
+      }),
+      providers: providers.slice(0, pageSize),
+      bookings: bookings.slice(0, pageSize).map((booking) => {
+        const customer = booking.get("customerId");
+        const provider = booking.get("providerId");
+        return {
+          id: booking._id,
+          bookingId: booking.get("bookingId"),
+          category: booking.get("categoryId"),
+          description: booking.get("description"),
+          address: booking.get("address"),
+          city: booking.get("city"),
+          landmark: booking.get("landmark"),
+          pincode: booking.get("pincode"),
+          preferredDate: booking.get("preferredDate"),
+          preferredTime: booking.get("preferredTime"),
+          status: booking.get("status"),
+          customer: customer ? userView(customer) : null,
+          provider: provider ? userView(provider) : null,
+        };
+      }),
+      services: services.slice(0, pageSize),
+      hasMore: {
+        customers: customers.length > pageSize,
+        providers: providers.length > pageSize,
+        bookings: bookings.length > pageSize,
+        services: services.length > pageSize,
+      },
     });
   }),
 );
